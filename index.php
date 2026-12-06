@@ -424,8 +424,8 @@ if (isset($_POST['submit_settings'])) {
                 <h3>Sirreeffama Sirnaa (System Settings)</h3>
                 <form action="?page=settings" method="POST">
                     <div class="form-grid">
-                        <div class="form-group"><label class="form-label">Maqaa Mana Barnootaa:</label><input type="text" name="school_name" class="form-control" value="ICTVision School" required></div>
-                        <div class="form-group"><label class="form-label">Lakkoofsa Bilbilaa:</label><input type="text" name="school_phone" class="form-control" value="+251912345678"></div>
+                        <div class="form-group"><label class="form-label">Maqaa Mana Barnootaa:</label><input type="text" name="school_name" class="form-control" value="Baroda Secondary School Portal" required></div>
+                        <div class="form-group"><label class="form-label">Lakkoofsa Bilbilaa:</label><input type="text" name="school_phone" class="form-control" value="+251915086310"></div>
                     </div>
                     <button type="submit" name="submit_settings" class="btn-submit">Oolchi (Save)</button>
                 </form>

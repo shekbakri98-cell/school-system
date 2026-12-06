@@ -146,7 +146,7 @@ if (isset($_POST['submit_settings'])) {
 </head>
 <body>
     <div class="navbar-custom">
-        <div style="font-size:18px; font-weight:bold;">ICTVision School System</div>
+        <div style="font-size:18px; font-weight:bold;">Baroda Secondary School Portal</div>
         <div><strong>anewar_admin</strong> | <a href="#">Ba'i</a></div>
     </div>
     <div class="main-container">

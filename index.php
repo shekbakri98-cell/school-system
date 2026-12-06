@@ -112,7 +112,7 @@ if (isset($_POST['submit_settings'])) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ICTVision School System</title>
+    <title>Baroda Secondary School Portal</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { background-color: #f4f6f9; font-family: sans-serif; color: #333; }
@@ -254,12 +254,12 @@ if (isset($_POST['submit_settings'])) {
                             </select>
                         </div>
                         <div class="form-group"><label class="form-label">Kutaa:</label><select name="kutaa" class="form-select"><option value="Blue">Blue</option><option value="Red">Red</option></select></div>
-                        <div class="form-group"><label class="form-label">Roll No:</label><input type="text" name="roll_no" class="form-control" required></div>
+                        <div class="form-group"><label class="form-label">STU ID:</label><input type="text" name="stu_ID" class="form-control" required></div>
                         <div class="form-group"><label class="form-label">Maqaa Guutuu:</label><input type="text" name="maqaa_guutuu" class="form-control" required></div>
                         <div class="form-group"><label class="form-label">Saala:</label><select name="saala" class="form-select"><option value="dhiira">dhiira</option><option value="Dubara">Dubara</option></select></div>
-                        <div class="form-group"><label class="form-label">Amantii:</label><input type="text" name="amantii" class="form-control"></div>
-                        <div class="form-group"><label class="form-label">Bilbila Abbaa:</label><input type="text" name="bilbila_abbaa" class="form-control"></div>
-                        <div class="form-group"><label class="form-label">Bilbila Haadha:</label><input type="text" name="bilbila_haadha" class="form-control"></div>
+                        <div class="form-group"><label class="form-label">FAN:</label><input type="text" name="FAN" class="form-control"></div>
+                        <div class="form-group"><label class="form-label">Bilbila:</label><input type="text" name="bilbila" class="form-control"></div>
+                        <div class="form-group"><label class="form-label">Bilbila Maatii:</label><input type="text" name="bilbila_maatii" class="form-control"></div>
                     </div>
                     <button type="submit" name="submit_student" class="btn-submit">Galmeessi</button>
                 </form>

@@ -256,7 +256,7 @@ if (isset($_POST['submit_settings'])) {
                         <div class="form-group"><label class="form-label">Kutaa:</label><select name="kutaa" class="form-select"><option value="Blue">Blue</option><option value="Red">Red</option></select></div>
                         <div class="form-group"><label class="form-label">Roll No:</label><input type="text" name="roll_no" class="form-control" required></div>
                         <div class="form-group"><label class="form-label">Maqaa Guutuu:</label><input type="text" name="maqaa_guutuu" class="form-control" required></div>
-                        <div class="form-group"><label class="form-label">Saala:</label><select name="saala" class="form-select"><option value="Korma">Korma</option><option value="Dhalaa">Dhalaa</option></select></div>
+                        <div class="form-group"><label class="form-label">Saala:</label><select name="saala" class="form-select"><option value="dhiira">dhiira</option><option value="Dubara">Dubara</option></select></div>
                         <div class="form-group"><label class="form-label">Amantii:</label><input type="text" name="amantii" class="form-control"></div>
                         <div class="form-group"><label class="form-label">Bilbila Abbaa:</label><input type="text" name="bilbila_abbaa" class="form-control"></div>
                         <div class="form-group"><label class="form-label">Bilbila Haadha:</label><input type="text" name="bilbila_haadha" class="form-control"></div>

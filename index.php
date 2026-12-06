@@ -282,7 +282,7 @@ if (isset($_POST['submit_settings'])) {
                 <form action="?page=teacher_form" method="POST">
                     <div class="form-grid">
                         <div class="form-group"><label class="form-label">Maqaa Barsiisaa:</label><input type="text" name="maqaa_barsiisaa" class="form-control" required></div>
-                        <div class="form-group"><label class="form-label">Saala:</label><select name="saala" class="form-select"><option value="Korma">Korma</option><option value="Dhalaa">Dhalaa</option></select></div>
+                        <div class="form-group"><label class="form-label">Saala:</label><select name="saala" class="form-select"><option value="dhira">dhira</option><option value="dubara">Dubara</option></select></div>
                         <div class="form-group"><label class="form-label">Gosa Barnootaa:</label><input type="text" name="gosa_barnootaa" class="form-control" required></div>
                         <div class="form-group"><label class="form-label">Bilbila:</label><input type="text" name="bilbila" class="form-control"></div>
                         <div class="form-group"><label class="form-label">ID Nambarii:</label><input type="text" name="id_nambarii" class="form-control" required></div>

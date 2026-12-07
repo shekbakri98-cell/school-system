@@ -575,7 +575,55 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($group === 'custom' && $custom !== '') {
             $phones = array_filter(array_map('trim', explode(',', $custom)));
         }
-        if ($message !== '' && !empty($phones)) {
+         if ($message !== '' && !empty($phones)) {
+            $phone_list = implode(', ', $phones);
+            $status = "Queued / Logged (" . count($phones) . " recipients)";
+            $stmt = $conn->prepare("INSERT INTO sms_logs (recipient_group, phone_numbers, message_text, status) VALUES (?, ?, ?, ?)");
+            $stmt->bind_param("ssss", $group, $phone_list, $message, $status);
+            $stmt->execute();
+            $stmt->close();
+            $success_msg = "Ergaan galmaa'eera: " . $status;
+        } else {
+            $msg = "Enter a message and ensure recipients have phone numbers.";
+        }
+    }
+
+    // USERS & SETTINGS
+    if (isset($_POST['submit_user'])) {
+        require_role(['admin']);
+        $u_name = trim($_POST['new_username'] ?? '');
+        $f_name = trim($_POST['new_fullname'] ?? '');
+        $u_role = $_POST['new_role'] ?? 'student';
+        $l_id   = trim($_POST['linked_id'] ?? '') ?: null;
+        $p_hash = password_hash($_POST['new_password'], PASSWORD_DEFAULT);
+        $stmt = $conn->prepare("INSERT INTO users (username, full_name, password_hash, role, linked_id) VALUES (?, ?, ?, ?, ?)");
+        $stmt->bind_param("sssss", $u_name, $f_name, $p_hash, $u_role, $l_id);
+        try {
+            $stmt->execute();
+            $success_msg = "User account created!";
+        } catch (mysqli_sql_exception $e) {
+            $msg = ($e->getCode() == 1062) ? "Username already exists." : $e->getMessage();
+        }
+        $stmt->close();
+    }
+
+    if (isset($_POST['submit_settings'])) {
+        require_role(['admin']);
+        $s_name = trim($_POST['school_name'] ?? '');
+        $a_year = trim($_POST['academic_year'] ?? '');
+        if ($s_name !== '' && $a_year !== '') {
+            $stmt = $conn->prepare("INSERT INTO settings (id, school_name, academic_year) VALUES (1, ?, ?) ON DUPLICATE KEY UPDATE school_name = VALUES(school_name), academic_year = VALUES(academic_year)");
+            $stmt->bind_param("ss", $s_name, $a_year);
+            if ($stmt->execute()) {
+                $school_name = $s_name;
+                $academic_year = $a_year;
+                $success_msg = "Settings updated!";
+            }
+            $stmt->close();
+        }
+    }
+}
+?>
             <!DOCTYPE html>
 <html lang="en">
 <head>

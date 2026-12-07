@@ -1,5 +1,18 @@
 <?php
+// Ensure session directory is writable and works behind Render's HTTPS proxy
+if (!is_dir('/tmp/php_sessions')) {
+    @mkdir('/tmp/php_sessions', 0700, true);
+}
+session_save_path('/tmp/php_sessions');
+session_set_cookie_params([
+    'lifetime' => 86400,
+    'path'     => '/',
+    'secure'   => isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https',
+    'httponly' => true,
+    'samesite' => 'Lax'
+]);
 session_start();
+
 require_once __DIR__ . '/config.php';
 
 $conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME);
@@ -17,10 +30,10 @@ if (empty($_SESSION['csrf_token'])) {
 
 function verify_csrf() {
     if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
-        die("Security validation failed (Invalid CSRF Token).");
+        header("Location: index.php?session_expired=1");
+        exit();
     }
 }
-
 $role_permissions = [
     'admin'   => ['dashboard', 'class', 'section', 'subject', 'student_form', 'student_list', 'teacher_form', 'teacher_list', 'attendance', 'exams', 'online_exam', 'mark_manage', 'result', 'promotion', 'voice_sms', 'users', 'settings'],
     'teacher' => ['dashboard', 'student_list', 'attendance', 'exams', 'online_exam', 'mark_manage', 'result'],

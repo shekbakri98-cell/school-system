@@ -177,11 +177,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $u_role = $_POST['new_role'] ?? 'student';
         $l_id   = trim($_POST['linked_id'] ?? '') ?: null;
         $p_hash = password_hash($_POST['new_password'], PASSWORD_DEFAULT);
-
         $stmt = $conn->prepare("INSERT INTO users (username, full_name, password_hash, role, linked_id) VALUES (?, ?, ?, ?, ?)");
         $stmt->bind_param("sssss", $u_name, $f_name, $p_hash, $u_role, $l_id);
-        $stmt->execute() ? $success_msg = "User account created!" : $msg = $stmt->error;
+        try {
+            $stmt->execute();
+            $success_msg = "User account created!";
+        } catch (mysqli_sql_exception $e) {
+            if ($e->getCode() == 1062) {
+                $msg = "Error: Username '" . htmlspecialchars($u_name) . "' already exists. Please choose another.";
+            } else {
+                $msg = "Database error: " . $e->getMessage();
+            }
+        }
         $stmt->close();
+
     }
 
     if (isset($_POST['delete_student_id'])) {

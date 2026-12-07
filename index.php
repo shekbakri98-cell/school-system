@@ -173,59 +173,141 @@ $success_msg = "";
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
 
+    // DELETE CLASS (Safe Try/Catch)
+    if (isset($_POST['delete_class_id'])) {
+        require_role(['admin']);
+        $del_cid = (int)$_POST['delete_class_id'];
+        $stmt = $conn->prepare("DELETE FROM classes WHERE id = ?");
+        $stmt->bind_param("i", $del_cid);
+        try {
+            $stmt->execute();
+            $success_msg = "Daree (Class) haqameera (Class deleted).";
+        } catch (mysqli_sql_exception $e) {
+            $msg = "Cannot delete this class because sections, subjects, or students are still assigned to it.";
+        }
+        $stmt->close();
+    }
+
+    // DELETE USER (Prevents deleting your own currently logged-in account)
+    if (isset($_POST['delete_user_id'])) {
+        require_role(['admin']);
+        $del_uid = (int)$_POST['delete_user_id'];
+        if ($del_uid === (int)($_SESSION['user_id'] ?? 0)) {
+            $msg = "Error: You cannot delete the admin account you are currently logged in with.";
+        } else {
+            $stmt = $conn->prepare("DELETE FROM users WHERE id = ?");
+            $stmt->bind_param("i", $del_uid);
+            $stmt->execute();
+            $stmt->close();
+            $success_msg = "User account deleted.";
+        }
+    }
+     // RESET USER PASSWORD (Admin)
+    if (isset($_POST['reset_user_password'])) {
+        require_role(['admin']);
+        $target_uid = (int)($_POST['target_user_id'] ?? 0);
+        $new_pass   = $_POST['reset_password'] ?? '';
+
+        if ($target_uid > 0 && strlen($new_pass) >= 4) {
+            $new_hash = password_hash($new_pass, PASSWORD_DEFAULT);
+            $stmt = $conn->prepare("UPDATE users SET password_hash = ? WHERE id = ?");
+            $stmt->bind_param("si", $new_hash, $target_uid);
+            $stmt->execute() ? $success_msg = "Password updated successfully!" : $msg = $stmt->error;
+            $stmt->close();
+        } else {
+            $msg = "Error: Password must be at least 4 characters long.";
+        }
+    }
+
+    // CHANGE OWN PASSWORD (All Logged-in Users)
+    if (isset($_POST['change_own_password'])) {
+        $uid          = (int)($_SESSION['user_id'] ?? 0);
+        $current_pass = $_POST['current_password'] ?? '';
+        $new_pass     = $_POST['new_own_password'] ?? '';
+
+        if (strlen($new_pass) < 4) {
+            $msg = "Error: New password must be at least 4 characters long.";
+        } else {
+            $stmt = $conn->prepare("SELECT password_hash FROM users WHERE id = ?");
+            $stmt->bind_param("i", $uid);
+            $stmt->execute();
+            $row = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+
+            if ($row && password_verify($current_pass, $row['password_hash'])) {
+                $new_hash = password_hash($new_pass, PASSWORD_DEFAULT);
+                $up = $conn->prepare("UPDATE users SET password_hash = ? WHERE id = ?");
+                $up->bind_param("si", $new_hash, $uid);
+                $up->execute() ? $success_msg = "Jecha iccitii kee jijjiirameera (Your password has been updated)!" : $msg = $up->error;
+                $up->close();
+            } else {
+                $msg = "Error: Current password is incorrect.";
+            }
+        }
+    }
     // CLASS
     if (isset($_POST['submit_class'])) {
         require_role(['admin']);
         $maqaa = trim($_POST['maqaa_daree'] ?? '');
-        $stmt = $conn->prepare("INSERT INTO classes (maqaa_daree) VALUES (?)");
-        $stmt->bind_param("s", $maqaa);
-        $stmt->execute() ? $success_msg = "Daree (Class) galmaa'eera!" : $msg = $stmt->error;
-        $stmt->close();
+        if ($maqaa !== '') {
+            $stmt = $conn->prepare("INSERT INTO classes (maqaa_daree) VALUES (?)");
+            $stmt->bind_param("s", $maqaa);
+            try {
+                $stmt->execute();
+                $success_msg = "Daree (Class) '" . htmlspecialchars($maqaa) . "' galmaa'eera!";
+            } catch (mysqli_sql_exception $e) {
+                if ($e->getCode() == 1062) {
+                    $msg = "Error: Dareen '" . htmlspecialchars($maqaa) . "' duraan galmaa'eera (Class already exists).";
+                } else {
+                    $msg = "Database error: " . $e->getMessage();
+                }
+            }
+            $stmt->close();
+        }
     }
-
-    // SECTION
+// SECTION (Safe Try/Catch)
     if (isset($_POST['submit_section'])) {
         require_role(['admin']);
-        $daree_id = (int)($_POST['daree_id'] ?? 0);
-        $maqaa_kutaa = trim($_POST['maqaa_kutaa'] ?? '');
+        $daree_id        = (int)($_POST['daree_id'] ?? 0);
+        $maqaa_kutaa     = trim($_POST['maqaa_kutaa'] ?? '');
         $baayina_barataa = (int)($_POST['baayina_barataa'] ?? 0);
-        $stmt = $conn->prepare("INSERT INTO sections (daree_id, maqaa_kutaa, baayina_barataa) VALUES (?, ?, ?)");
-        $stmt->bind_param("isi", $daree_id, $maqaa_kutaa, $baayina_barataa);
-        $stmt->execute() ? $success_msg = "Kutaa (Section) galmaa'eera!" : $msg = $stmt->error;
-        $stmt->close();
-    }
-    if (isset($_POST['delete_section_id'])) {
-        require_role(['admin']);
-        $id = (int)$_POST['delete_section_id'];
-        $stmt = $conn->prepare("DELETE FROM sections WHERE id = ?");
-        $stmt->bind_param("i", $id);
-        $stmt->execute();
-        $stmt->close();
-        $success_msg = "Section deleted.";
+        if ($daree_id > 0 && $maqaa_kutaa !== '') {
+            $stmt = $conn->prepare("INSERT INTO sections (daree_id, maqaa_kutaa, baayina_barataa) VALUES (?, ?, ?)");
+            $stmt->bind_param("isi", $daree_id, $maqaa_kutaa, $baayina_barataa);
+            try {
+                $stmt->execute();
+                $success_msg = "Kutaa (Section) '" . htmlspecialchars($maqaa_kutaa) . "' galmaa'eera!";
+            } catch (mysqli_sql_exception $e) {
+                $msg = ($e->getCode() == 1062)
+                    ? "Error: Kutaan '" . htmlspecialchars($maqaa_kutaa) . "' daree kana keessatti duraan galmaa'eera."
+                    : "Database error: " . $e->getMessage();
+            }
+            $stmt->close();
+        }
     }
 
-    // SUBJECT
+    // SUBJECT (Safe Try/Catch)
     if (isset($_POST['submit_subject'])) {
         require_role(['admin']);
-        $daree_id = (int)($_POST['daree_id'] ?? 0);
-        $maqaa_gosa = trim($_POST['maqaa_gosa_barnootaa'] ?? '');
+        $daree_id     = (int)($_POST['daree_id'] ?? 0);
+        $maqaa_gosa   = trim($_POST['maqaa_gosa_barnootaa'] ?? '');
         $barsiisaa_id = !empty($_POST['barsiisaa_id']) ? (int)$_POST['barsiisaa_id'] : null;
-        $stmt = $conn->prepare("INSERT INTO subjects (daree_id, maqaa_gosa_barnootaa, barsiisaa_id) VALUES (?, ?, ?)");
-        $stmt->bind_param("isi", $daree_id, $maqaa_gosa, $barsiisaa_id);
-        $stmt->execute() ? $success_msg = "Gosa barnootaa galmaa'eera!" : $msg = $stmt->error;
-        $stmt->close();
-    }
-    if (isset($_POST['delete_subject_id'])) {
-        require_role(['admin']);
-        $id = (int)$_POST['delete_subject_id'];
-        $stmt = $conn->prepare("DELETE FROM subjects WHERE id = ?");
-        $stmt->bind_param("i", $id);
-        $stmt->execute();
-        $stmt->close();
-        $success_msg = "Subject deleted.";
+        if ($daree_id > 0 && $maqaa_gosa !== '') {
+            $stmt = $conn->prepare("INSERT INTO subjects (daree_id, maqaa_gosa_barnootaa, barsiisaa_id) VALUES (?, ?, ?)");
+            $stmt->bind_param("isi", $daree_id, $maqaa_gosa, $barsiisaa_id);
+            try {
+                $stmt->execute();
+                $success_msg = "Gosa barnootaa '" . htmlspecialchars($maqaa_gosa) . "' galmaa'eera!";
+            } catch (mysqli_sql_exception $e) {
+                $msg = ($e->getCode() == 1062)
+                    ? "Error: Gosti barnootaa '" . htmlspecialchars($maqaa_gosa) . "' duraan galmaa'eera."
+                    : "Database error: " . $e->getMessage();
+            }
+            $stmt->close();
+        }
     }
 
-    // STUDENT (Dynamic Column Mapping)
+    // STUDENT (Dynamic Column Mapping + Safe Try/Catch)
     if (isset($_POST['submit_student'])) {
         require_role(['admin']);
         $st_cols = [];
@@ -259,21 +341,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $sql = "INSERT INTO students (" . implode(', ', $fields) . ") VALUES (" . implode(', ', $placeholders) . ")";
             $stmt = $conn->prepare($sql);
             $stmt->bind_param($types, ...$values);
-            $stmt->execute() ? $success_msg = "Barataan (Student) galmaa'eera!" : $msg = $stmt->error;
+            try {
+                $stmt->execute();
+                $success_msg = "Barataan (Student) galmaa'eera!";
+            } catch (mysqli_sql_exception $e) {
+                $msg = ($e->getCode() == 1062)
+                    ? "Error: ID Barataa (Student ID) kun duraan galmaa'eera. Maaloo ID biraa fayyadami."
+                    : "Database error: " . $e->getMessage();
+            }
             $stmt->close();
         }
     }
-    if (isset($_POST['delete_student_id'])) {
-        require_role(['admin']);
-        $del_id = (int)$_POST['delete_student_id'];
-        $stmt = $conn->prepare("DELETE FROM students WHERE id = ?");
-        $stmt->bind_param("i", $del_id);
-        $stmt->execute();
-        $stmt->close();
-        $success_msg = "Student deleted.";
-    }
 
-    // TEACHER
+    // TEACHER (Safe Try/Catch)
     if (isset($_POST['submit_teacher'])) {
         require_role(['admin']);
         $id_nambarii     = trim($_POST['id_nambarii'] ?? '');
@@ -284,19 +364,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $teessoo         = trim($_POST['teessoo'] ?? '');
         $stmt = $conn->prepare("INSERT INTO teachers (id_nambarii, maqaa_barsiisaa, saala, gosa_barnootaa, bilbila, teessoo) VALUES (?, ?, ?, ?, ?, ?)");
         $stmt->bind_param("ssssss", $id_nambarii, $maqaa_barsiisaa, $saala, $gosa_barnootaa, $bilbila, $teessoo);
-        $stmt->execute() ? $success_msg = "Barsiisaa (Teacher) galmaa'eera!" : $msg = $stmt->error;
+        try {
+            $stmt->execute();
+            $success_msg = "Barsiisaa (Teacher) '" . htmlspecialchars($maqaa_barsiisaa) . "' galmaa'eera!";
+        } catch (mysqli_sql_exception $e) {
+            $msg = ($e->getCode() == 1062)
+                ? "Error: ID Nambarii '" . htmlspecialchars($id_nambarii) . "' duraan galmaa'eera (Teacher ID already exists)."
+                : "Database error: " . $e->getMessage();
+        }
         $stmt->close();
     }
-    if (isset($_POST['delete_teacher_id'])) {
-        require_role(['admin']);
-        $id = (int)$_POST['delete_teacher_id'];
-        $stmt = $conn->prepare("DELETE FROM teachers WHERE id = ?");
-        $stmt->bind_param("i", $id);
-        $stmt->execute();
-        $stmt->close();
-        $success_msg = "Teacher deleted.";
-    }
-
+    
     // ATTENDANCE
     if (isset($_POST['submit_attendance'])) {
         require_role(['admin', 'teacher']);
@@ -730,7 +808,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <?php if ($page == 'unauthorized'): ?>
                 <div class="card-body"><div class="alert alert-error">Access Denied: You do not have permission to view this page.</div></div>
 
-            <!-- ==================== DASHBOARD ==================== -->
+           <!-- ==================== DASHBOARD ==================== -->
             <?php elseif ($page == 'dashboard'):
                 $cnt_students = (int)($conn->query("SELECT COUNT(*) c FROM students")->fetch_assoc()['c'] ?? 0);
                 $cnt_teachers = (int)($conn->query("SELECT COUNT(*) c FROM teachers")->fetch_assoc()['c'] ?? 0);
@@ -743,6 +821,59 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <div class="card-banner">
                     <div class="card-banner-title"><i class="fa-solid fa-gauge-high"></i> Dashboard — <?php echo htmlspecialchars($school_name); ?></div>
                     <div class="banner-motto">Bara Barnootaa: <?php echo htmlspecialchars($academic_year); ?></div>
+                </div>
+                <div class="card-body">
+                    <?php if(!empty($msg)): ?><div class="alert alert-error"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
+                    <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
+
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:16px; margin-bottom:24px;">
+                        <div style="background:linear-gradient(135deg,#0284c7,#0369a1); color:#fff; padding:18px; border-radius:10px;">
+                            <div style="font-size:13px; opacity:0.9;"><i class="fa-solid fa-user-graduate"></i> Barattoota (Students)</div>
+                            <div style="font-size:28px; font-weight:700; margin-top:6px;"><?php echo $cnt_students; ?></div>
+                        </div>
+                        <div style="background:linear-gradient(135deg,#16a34a,#15803d); color:#fff; padding:18px; border-radius:10px;">
+                            <div style="font-size:13px; opacity:0.9;"><i class="fa-solid fa-chalkboard-user"></i> Barsiisota (Teachers)</div>
+                            <div style="font-size:28px; font-weight:700; margin-top:6px;"><?php echo $cnt_teachers; ?></div>
+                        </div>
+                        <div style="background:linear-gradient(135deg,#7c3aed,#5b21b6); color:#fff; padding:18px; border-radius:10px;">
+                            <div style="font-size:13px; opacity:0.9;"><i class="fa-solid fa-chalkboard"></i> Dareewwan (Classes)</div>
+                            <div style="font-size:28px; font-weight:700; margin-top:6px;"><?php echo $cnt_classes; ?> <span style="font-size:14px; font-weight:400;">(<?php echo $cnt_sections; ?> Sections)</span></div>
+                        </div>
+                        <div style="background:linear-gradient(135deg,#d97706,#b45309); color:#fff; padding:18px; border-radius:10px;">
+                            <div style="font-size:13px; opacity:0.9;"><i class="fa-solid fa-book"></i> Gosa Barnootaa (Subjects)</div>
+                            <div style="font-size:28px; font-weight:700; margin-top:6px;"><?php echo $cnt_subjects; ?></div>
+                        </div>
+                        <div style="background:linear-gradient(135deg,#0f766e,#115e59); color:#fff; padding:18px; border-radius:10px;">
+                            <div style="font-size:13px; opacity:0.9;"><i class="fa-solid fa-clipboard-check"></i> Har'a Kan Argaman (Present)</div>
+                            <div style="font-size:28px; font-weight:700; margin-top:6px;"><?php echo $cnt_present; ?></div>
+                        </div>
+                    </div>
+
+                    <div style="display:flex; flex-wrap:wrap; gap:10px;">
+                        <?php if ($current_role === 'admin'): ?>
+                            <a href="?page=student_form" class="btn-primary-save" style="text-decoration:none;"><i class="fa-solid fa-user-plus"></i> Add Student</a>
+                            <a href="?page=teacher_form" class="btn-primary-save" style="text-decoration:none;"><i class="fa-solid fa-chalkboard-user"></i> Add Teacher</a>
+                            <a href="?page=voice_sms" class="btn-primary-save" style="text-decoration:none; background:#0f766e;"><i class="fa-solid fa-bullhorn"></i> Voice / SMS Alert</a>
+                        <?php endif; ?>
+                        <a href="?page=online_exam" class="btn-primary-save" style="text-decoration:none; background:#7c3aed;"><i class="fa-solid fa-laptop-file"></i> Online Exam</a>
+                        <a href="?page=result" class="btn-primary-save" style="text-decoration:none; background:#16a34a;"><i class="fa-solid fa-square-poll-vertical"></i> View Results</a>
+                    </div>
+
+                    <form action="?page=dashboard" method="POST" style="margin-top:24px; padding:16px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; max-width:520px;">
+                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                        <h4 style="margin-bottom:12px; color:#0f2942;"><i class="fa-solid fa-lock"></i> Jecha Iccitii Jijjiiri (Change My Password)</h4>
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label class="form-label">Current Password *</label>
+                                <input type="password" name="current_password" class="form-control" required>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">New Password *</label>
+                                <input type="password" name="new_own_password" class="form-control" minlength="4" required>
+                            </div>
+                        </div>
+                        <button type="submit" name="change_own_password" class="btn-primary-save"><i class="fa-solid fa-key"></i> Update Password</button>
+                    </form>
                 </div>
                 <div class="card-body">
                     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:16px; margin-bottom:24px;">

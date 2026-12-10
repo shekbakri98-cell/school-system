@@ -786,7 +786,7 @@ if (isset($_POST['submit_settings'])) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars($school_name); ?> - Management Portal</title>
-    <link rel="stylesheet" href="https://cloudflare.com">
+   <link rel="stylesheet" href="https://cloudflare.com">
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, sans-serif; }
         body { background: #f1f5f9; color: #0f172a; min-height: 100vh; display: flex; flex-direction: column; }
@@ -822,18 +822,223 @@ if (isset($_POST['submit_settings'])) {
         .data-table th, .data-table td { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; text-align: left; }
         .data-table th { background: #f8fafc; color: #0f2942; font-weight: 700; }
         @media (max-width: 768px) { .layout { flex-direction: column; } .sidebar { width: 100%; } }
+        /* Tall Navy Topbar matching mockup */
+.topbar {
+    background: linear-gradient(90deg, #0b2447 0%, #133863 100%);
+    min-height: 82px;
+    padding: 10px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: #fff;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+}
+
+.topbar-brand-wrap {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.topbar-logo-box img {
+    width: 62px;
+    height: 62px;
+    object-fit: cover;
+    border-radius: 50%;
+    background: #fff;
+    padding: 3px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+}
+
+.topbar-divider {
+    width: 2px;
+    height: 54px;
+    background: rgba(255, 255, 255, 0.45);
+}
+
+.topbar-title-block {
+    text-align: center;
+}
+
+.topbar-school-name {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    line-height: 1.15;
+    color: #ffffff;
+}
+
+.topbar-year-line {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 4px;
+    font-size: 18px;
+    font-weight: 700;
+    color: #facc15;
+}
+
+.topbar-year-line::before,
+.topbar-year-line::after {
+    content: "";
+    display: inline-block;
+    width: 36px;
+    height: 2px;
+    background: rgba(255, 255, 255, 0.75);
+}
+
+.topbar-right-tools {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.topbar-search {
+    background: #ffffff;
+    border-radius: 999px;
+    padding: 6px 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 210px;
+}
+
+.topbar-search input {
+    border: none;
+    outline: none;
+    font-size: 13px;
+    width: 100%;
+    color: #1e293b;
+}
+
+/* Teal-to-Green Card Banner with Tagline */
+.card-banner {
+    background: linear-gradient(90deg, #0d6e8a 0%, #0ea5a4 52%, #22c55e 100%);
+    padding: 15px 22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: #fff;
+    border-radius: 10px 10px 0 0;
+}
+
+.card-banner-title {
+    font-size: 19px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.card-banner-tagline {
+    font-style: italic;
+    font-weight: 600;
+    font-size: 15px;
+    color: #fef9c3;
+    letter-spacing: 0.4px;
+}
+
+/* 2-Column Mockup Form Grid */
+.form-grid-2col {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 18px 26px;
+}
+
+@media (max-width: 768px) {
+    .form-grid-2col { grid-template-columns: 1fr; }
+    .topbar-search { display: none; }
+}
+
+.form-grid-2col .form-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 700;
+    color: #1e293b;
+    margin-bottom: 6px;
+    font-size: 14px;
+}
+
+.form-grid-2col .form-label i {
+    color: #1d4ed8;
+    width: 18px;
+    text-align: center;
+}
+
+.form-actions-2col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    margin-top: 22px;
+}
+
+.btn-save-wide {
+    background: linear-gradient(90deg, #0b4a8f 0%, #1d63b8 100%);
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 12px 20px;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+}
+
+.btn-reset-wide {
+    background: #e2e8f0;
+    color: #1e293b;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 12px 20px;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+}
     </style>
 </head>
 <body>
     <header class="topbar">
-       <div class="topbar-brand">
-    <?php if (!empty($school_logo)): ?>
-        <img src="<?php echo htmlspecialchars($school_logo); ?>" alt="School Logo" style="width:38px; height:38px; object-fit:cover; border-radius:50%; background:#fff; padding:2px;">
-    <?php else: ?>
-        <i class="fa-solid fa-graduation-cap"></i>
-    <?php endif; ?>
-    <span><?php echo htmlspecialchars($school_name); ?></span>
-</div>
+    <div class="topbar-brand-wrap">
+        <div class="topbar-logo-box">
+            <?php if (!empty($school_logo)): ?>
+                <img src="<?php echo htmlspecialchars($school_logo); ?>" alt="School Logo">
+            <?php else: ?>
+                <i class="fa-solid fa-graduation-cap" style="font-size:36px; color:#fef08a;"></i>
+            <?php endif; ?>
+        </div>
+        <div class="topbar-divider"></div>
+        <div class="topbar-title-block">
+            <div class="topbar-school-name"><?php echo htmlspecialchars($school_name); ?></div>
+            <div class="topbar-year-line"><?php echo htmlspecialchars($academic_year); ?></div>
+        </div>
+    </div>
+
+    <div class="topbar-right-tools">
+        <form action="?page=student_list" method="GET" class="topbar-search">
+            <input type="hidden" name="page" value="student_list">
+            <i class="fa-solid fa-magnifying-glass" style="color:#64748b;"></i>
+            <input type="text" name="q" placeholder="Search here...">
+        </form>
+        <div style="height:28px; width:1px; background:rgba(255,255,255,0.35);"></div>
+        <div style="display:flex; align-items:center; gap:8px; font-weight:600;">
+            <i class="fa-solid fa-circle-user" style="font-size:24px; color:#93c5fd;"></i>
+            <span><?php echo htmlspecialchars(ucfirst($current_role)); ?></span>
+        </div>
+        <a href="?logout=1" class="btn-logout">Logout</a>
+    </div>
+</header>
+
         <div class="topbar-user">
             <span><i class="fa-solid fa-user"></i> <?php echo htmlspecialchars($_SESSION['full_name'] ?? $_SESSION['username']); ?></span>
             <span class="badge-role"><?php echo htmlspecialchars($current_role); ?></span>
@@ -1090,49 +1295,90 @@ if (isset($_POST['submit_settings'])) {
                 </div>
 
             <!-- ==================== STUDENT FORM ==================== -->
-            <?php elseif ($page == 'student_form'): ?>
-                <div class="card-banner"><div class="card-banner-title"><i class="fa-solid fa-user-plus"></i> Galmee Barataa (Register Student)</div></div>
-                <div class="card-body">
-                    <?php if(!empty($msg)): ?><div class="alert alert-error"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
-                    <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
-                    <form action="?page=student_form" method="POST">
-                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                        <div class="form-grid">
-                            <div class="form-group"><label class="form-label">ID Barataa (Student ID)</label><input type="text" name="id_nambarii" class="form-control" placeholder="e.g. STU-001"></div>
-                            <div class="form-group"><label class="form-label">Maqaa Barataa (Full Name) *</label><input type="text" name="maqaa_barataa" class="form-control" required></div>
-                            <div class="form-group">
-                                <label class="form-label">Saala (Gender)</label>
-                                <select name="saala" class="form-select"><option value="Dhiira">Dhiira (Male)</option><option value="Dubartii">Dubartii (Female)</option></select>
-                            </div>
-                            <div class="form-group">
-                                <label class="form-label">Daree (Class) *</label>
-                                <select name="daree_id" class="form-select" required>
-                                    <option value="">-- Select Class --</option>
-                                    <?php $c_res = $conn->query("SELECT * FROM classes ORDER BY id ASC");
-                                    if ($c_res) while($c = $c_res->fetch_assoc()): ?>
-                                        <option value="<?php echo (int)$c['id']; ?>"><?php echo htmlspecialchars($c['maqaa_daree']); ?></option>
-                                    <?php endwhile; ?>
-                                </select>
-                            </div>
-                            <div class="form-group">
-                                <label class="form-label">Kutaa (Section)</label>
-                                <select name="kutaa_id" class="form-select">
-                                    <option value="0">-- Select Section --</option>
-                                    <?php $s_res = $conn->query("SELECT s.*, c.maqaa_daree FROM sections s LEFT JOIN classes c ON s.daree_id = c.id ORDER BY s.id ASC");
-                                    if ($s_res) while($s = $s_res->fetch_assoc()): ?>
-                                        <option value="<?php echo (int)$s['id']; ?>"><?php echo htmlspecialchars(($s['maqaa_daree'] ?? '') . ' - ' . $s['maqaa_kutaa']); ?></option>
-                                    <?php endwhile; ?>
-                                </select>
-                            </div>
-                            <div class="form-group"><label class="form-label">Bilbila (Phone)</label><input type="text" name="bilbila" class="form-control" placeholder="09..."></div>
-                            <div class="form-group"><label class="form-label">Teessoo (Address)</label><input type="text" name="teessoo" class="form-control"></div>
-                            <div class="form-group"><label class="form-label">Lakkoofsa FAN (FAN Number)</label><input type="text" name="fan_number" class="form-control" maxlength="16" pattern="\d{16}" placeholder="16-digit Fayda FAN"></div>
-                            <div class="form-group"><label class="form-label">Maqaa Wabii (Guardian Name)</label><input type="text" name="maqaa_wabii" class="form-control" placeholder="Maqaa guutuu wabii"></div>
-                            <div class="form-group"><label class="form-label">Bilbila Wabii (Guardian Phone)</label><input type="text" name="bilbila_wabii" class="form-control" placeholder="09..."></div>
-                        </div>
-                        <div class="form-actions"><button type="submit" name="submit_student" class="btn-primary-save"><i class="fa-solid fa-floppy-disk"></i> Save Student</button></div>
-                    </form>
+<?php elseif ($page == 'student_form'): ?>
+    <div class="card-banner">
+        <div class="card-banner-title"><i class="fa-solid fa-users"></i> Student Registration Form</div>
+        <div class="card-banner-tagline">Learn &bull; Grow &bull; Excel</div>
+    </div>
+    <div class="card-body">
+        <?php if(!empty($msg)): ?><div class="alert alert-error"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
+        <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
+
+        <form action="?page=student_form" method="POST">
+            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+            <div class="form-grid-2col">
+                <div class="form-group">
+                    <label class="form-label"><i class="fa-solid fa-graduation-cap"></i> Class *</label>
+                    <select name="daree_id" class="form-select" required>
+                        <option value="">Select Class</option>
+                        <?php $c_res = $conn->query("SELECT * FROM classes ORDER BY id ASC");
+                        if ($c_res) while($c = $c_res->fetch_assoc()): ?>
+                            <option value="<?php echo (int)$c['id']; ?>"><?php echo htmlspecialchars($c['maqaa_daree']); ?></option>
+                        <?php endwhile; ?>
+                    </select>
                 </div>
+
+                <div class="form-group">
+                    <label class="form-label"><i class="fa-solid fa-users-rectangle"></i> Stream / Section</label>
+                    <select name="kutaa_id" class="form-select">
+                        <option value="0">Select Stream</option>
+                        <?php $s_res = $conn->query("SELECT s.*, c.maqaa_daree FROM sections s LEFT JOIN classes c ON s.daree_id = c.id ORDER BY s.id ASC");
+                        if ($s_res) while($s = $s_res->fetch_assoc()): ?>
+                            <option value="<?php echo (int)$s['id']; ?>"><?php echo htmlspecialchars(($s['maqaa_daree'] ?? '') . ' - ' . $s['maqaa_kutaa']); ?></option>
+                        <?php endwhile; ?>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label"><i class="fa-solid fa-id-card"></i> Student ID</label>
+                    <input type="text" name="id_nambarii" class="form-control" placeholder="Enter Student ID">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label"><i class="fa-solid fa-user"></i> First Name *</label>
+                    <input type="text" name="first_name" class="form-control" placeholder="Enter First Name" required>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label"><i class="fa-solid fa-user"></i> Last Name *</label>
+                    <input type="text" name="last_name" class="form-control" placeholder="Enter Last Name" required>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label"><i class="fa-solid fa-venus-mars"></i> Gender</label>
+                    <select name="saala" class="form-select">
+                        <option value="Dhiira">Male (Dhiira)</option>
+                        <option value="Dubartii">Female (Dubartii)</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label"><i class="fa-solid fa-star"></i> FAN</label>
+                    <input type="text" name="fan_number" class="form-control" maxlength="16" pattern="\d{16}" placeholder="Enter 16-digit FAN">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label"><i class="fa-solid fa-location-dot"></i> Address</label>
+                    <input type="text" name="teessoo" class="form-control" placeholder="Enter Address...">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label"><i class="fa-solid fa-user-shield"></i> Maqaa Wabii (Guardian Name)</label>
+                    <input type="text" name="maqaa_wabii" class="form-control" placeholder="Enter Guardian Name">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label"><i class="fa-solid fa-phone"></i> Bilbila Wabii (Guardian Phone)</label>
+                    <input type="text" name="bilbila_wabii" class="form-control" placeholder="09...">
+                </div>
+            </div>
+
+            <div class="form-actions-2col">
+                <button type="submit" name="submit_student" class="btn-save-wide"><i class="fa-solid fa-floppy-disk"></i> Save Student</button>
+                <button type="reset" class="btn-reset-wide"><i class="fa-solid fa-rotate-right"></i> Reset</button>
+            </div>
+        </form>
+    </div>
 
                        <!-- ==================== STUDENT LIST ==================== -->
             <?php elseif ($page == 'student_list'): ?>

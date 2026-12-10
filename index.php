@@ -700,7 +700,7 @@ if (isset($_POST['submit_settings'])) {
             $conn->query("UPDATE settings SET logo_data = NULL WHERE id = 1");
             $school_logo = file_exists(__DIR__ . '/logo.png') ? 'logo.png' : '';
         }
-
+    }
         // Handle new logo upload
         if (isset($_FILES['school_logo_file']) && $_FILES['school_logo_file']['error'] === UPLOAD_ERR_OK) {
             $tmp_path = $_FILES['school_logo_file']['tmp_name'];

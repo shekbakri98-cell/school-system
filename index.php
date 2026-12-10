@@ -273,10 +273,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $col_res = $conn->query("SHOW COLUMNS FROM students");
             if ($col_res) while ($c = $col_res->fetch_assoc()) $st_cols[] = $c['Field'];
 
+            $first_name    = trim($_POST['first_name'] ?? '');
+            $last_name     = trim($_POST['last_name'] ?? '');
+            $combined_name = trim($first_name . ' ' . $last_name);
+            if ($combined_name === '') {
+                $combined_name = trim($_POST['maqaa_barataa'] ?? '');
+            }
+
             $map = [
                 'id_nambarii'   => trim($_POST['id_nambarii'] ?? ''),
-                'maqaa_barataa' => trim($_POST['maqaa_barataa'] ?? ''),
-                'full_name'     => trim($_POST['maqaa_barataa'] ?? ''),
+                'maqaa_barataa' => $combined_name,
+                'full_name'     => $combined_name,
                 'saala'         => trim($_POST['saala'] ?? ''),
                 'daree_id'      => (int)($_POST['daree_id'] ?? 0),
                 'class_id'      => (int)($_POST['daree_id'] ?? 0),
@@ -369,7 +376,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // EXAMS
     if (isset($_POST['submit_exam'])) {
         require_role(['admin', 'teacher']);
-        $maqaa_qorannoo = trim($_POST['maqaa_qorannoo'] ?? '');
+        $maqaa_qormaataa = trim($_POST['maqaa_qormaataa'] ?? '');
         $semisteera     = trim($_POST['semisteera'] ?? '');
         $bara_barnootaa = trim($_POST['bara_barnootaa'] ?? '');
         $guyyaa_jalqaba = $_POST['guyyaa_jalqaba'] ?? '';
@@ -377,7 +384,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $yeroo_daqiiqaa = max(1, (int)($_POST['yeroo_daqiiqaa'] ?? 30));
         $stmt = $conn->prepare("INSERT INTO exams (maqaa_qorannoo, semisteera, bara_barnootaa, guyyaa_jalqaba, guyyaa_xumura, yeroo_daqiiqaa) VALUES (?, ?, ?, ?, ?, ?)");
         $stmt->bind_param("sssssi", $maqaa_qorannoo, $semisteera, $bara_barnootaa, $guyyaa_jalqaba, $guyyaa_xumura, $yeroo_daqiiqaa);
-        $stmt->execute() ? $success_msg = "Qorannoo (Exam) galmaa'eera!" : $msg = $stmt->error;
+        $stmt->execute() ? $success_msg = "Qormaanni (Exam) galmaa'eera!" : $msg = $stmt->error;
         $stmt->close();
     }
     if (isset($_POST['delete_exam_id'])) {
@@ -393,15 +400,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // ONLINE EXAM: ADD SINGLE QUESTION
     if (isset($_POST['submit_online_question'])) {
         require_role(['admin', 'teacher']);
-        $qorannoo_id = (int)($_POST['qorannoo_id'] ?? 0);
+        $qormaataa_id = (int)($_POST['qormaataa_id'] ?? 0);
         $subject_id  = (int)($_POST['subject_id'] ?? 0);
         $gaaffii     = trim($_POST['gaaffii'] ?? '');
         $fa = trim($_POST['filannoo_a'] ?? ''); $fb = trim($_POST['filannoo_b'] ?? '');
         $fc = trim($_POST['filannoo_c'] ?? ''); $fd = trim($_POST['filannoo_d'] ?? '');
         $ans = $_POST['deebii_sirrii'] ?? 'A';
         $pts = (float)($_POST['qabxii_gaaffii'] ?? 1.0);
-        $stmt = $conn->prepare("INSERT INTO online_questions (qorannoo_id, subject_id, gaaffii, filannoo_a, filannoo_b, filannoo_c, filannoo_d, deebii_sirrii, qabxii_gaaffii) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("iissssssd", $qorannoo_id, $subject_id, $gaaffii, $fa, $fb, $fc, $fd, $ans, $pts);
+        $stmt = $conn->prepare("INSERT INTO online_questions (qormaataa_id, subject_id, gaaffii, filannoo_a, filannoo_b, filannoo_c, filannoo_d, deebii_sirrii, qabxii_gaaffii) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("iissssssd", $qormaataa_id, $subject_id, $gaaffii, $fa, $fb, $fc, $fd, $ans, $pts);
         $stmt->execute() ? $success_msg = "Gaaffiin dabalamera!" : $msg = $stmt->error;
         $stmt->close();
     }
@@ -409,11 +416,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // ONLINE EXAM: CSV BULK UPLOAD
     if (isset($_POST['upload_exam_csv']) && isset($_FILES['exam_csv'])) {
         require_role(['admin', 'teacher']);
-        $qorannoo_id = (int)($_POST['qorannoo_id'] ?? 0);
+        $qormaataa_id = (int)($_POST['qormaataa_id'] ?? 0);
         $subject_id  = (int)($_POST['subject_id'] ?? 0);
-        if ($_FILES['exam_csv']['error'] === UPLOAD_ERR_OK && $qorannoo_id > 0 && $subject_id > 0) {
+        if ($_FILES['exam_csv']['error'] === UPLOAD_ERR_OK && $qormaataa_id > 0 && $subject_id > 0) {
             $handle = fopen($_FILES['exam_csv']['tmp_name'], "r");
-            $stmt = $conn->prepare("INSERT INTO online_questions (qorannoo_id, subject_id, gaaffii, filannoo_a, filannoo_b, filannoo_c, filannoo_d, deebii_sirrii, qabxii_gaaffii) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt = $conn->prepare("INSERT INTO online_questions (qormaataa_id, subject_id, gaaffii, filannoo_a, filannoo_b, filannoo_c, filannoo_d, deebii_sirrii, qabxii_gaaffii) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
             $count = 0; $row_num = 0;
             while (($data = fgetcsv($handle, 2000, ",")) !== FALSE) {
                 $row_num++;
@@ -423,7 +430,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!in_array($ans, ['A', 'B', 'C', 'D'])) continue;
                 $pts = (isset($data[6]) && is_numeric(trim($data[6]))) ? (float)trim($data[6]) : 1.0;
                 $q_txt = trim($data[0]); $oa = trim($data[1]); $ob = trim($data[2]); $oc = trim($data[3]); $od = trim($data[4]);
-                $stmt->bind_param("iissssssd", $qorannoo_id, $subject_id, $q_txt, $oa, $ob, $oc, $od, $ans, $pts);
+                $stmt->bind_param("iissssssd", $qormaataa_id, $subject_id, $q_txt, $oa, $ob, $oc, $od, $ans, $pts);
                 if ($stmt->execute()) $count++;
             }
             fclose($handle);
@@ -437,21 +444,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // ONLINE EXAM: PDF / WORD UPLOAD
     if (isset($_POST['upload_exam_doc']) && isset($_FILES['exam_doc'])) {
         require_role(['admin', 'teacher']);
-        $qorannoo_id = (int)($_POST['qorannoo_id'] ?? 0);
+        $qormaataa_id = (int)($_POST['qormaataa_id'] ?? 0);
         $subject_id  = (int)($_POST['subject_id'] ?? 0);
         $file_title  = trim($_POST['file_title'] ?? 'Exam Paper');
         $uploader_id = (int)($_SESSION['user_id'] ?? 0);
-        if ($_FILES['exam_doc']['error'] === UPLOAD_ERR_OK && $qorannoo_id > 0 && $subject_id > 0) {
+        if ($_FILES['exam_doc']['error'] === UPLOAD_ERR_OK && $qormaataa_id > 0 && $subject_id > 0) {
             $ext = strtolower(pathinfo($_FILES['exam_doc']['name'], PATHINFO_EXTENSION));
             if (in_array($ext, ['pdf', 'doc', 'docx'])) {
                 $dir = __DIR__ . '/uploads/exams/';
                 if (!is_dir($dir)) mkdir($dir, 0755, true);
-                $safe = 'exam_' . $qorannoo_id . '_' . $subject_id . '_' . time() . '.' . $ext;
+                $safe = 'exam_' . $qormaataa_id . '_' . $subject_id . '_' . time() . '.' . $ext;
                 if (move_uploaded_file($_FILES['exam_doc']['tmp_name'], $dir . $safe)) {
                     $db_path = 'uploads/exams/' . $safe;
-                    $stmt = $conn->prepare("INSERT INTO exam_files (qorannoo_id, subject_id, uploader_id, file_title, file_path) VALUES (?, ?, ?, ?, ?)");
-                    $stmt->bind_param("iiiss", $qorannoo_id, $subject_id, $uploader_id, $file_title, $db_path);
-                    $stmt->execute() ? $success_msg = "Waraqaan qorannoo ol-fe'ameera!" : $msg = $stmt->error;
+                    $stmt = $conn->prepare("INSERT INTO exam_files (qormaataa_id, subject_id, uploader_id, file_title, file_path) VALUES (?, ?, ?, ?, ?)");
+                    $stmt->bind_param("iiiss", $qormaataa_id, $subject_id, $uploader_id, $file_title, $db_path);
+                    $stmt->execute() ? $success_msg = "Waraqaan qormaataa ol-fe'ameera!" : $msg = $stmt->error;
                     $stmt->close();
                 }
             } else {
@@ -473,22 +480,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // STUDENT ANSWER SHEET UPLOAD
     if (isset($_POST['submit_answer_sheet']) && isset($_FILES['answer_file'])) {
         require_role(['student', 'admin']);
-        $qorannoo_id = (int)($_POST['qorannoo_id'] ?? 0);
+        $qormaataa_id = (int)($_POST['qormaataa_id'] ?? 0);
         $subject_id  = (int)($_POST['subject_id'] ?? 0);
         $barataa_id  = (int)($_SESSION['linked_id'] ?? 0);
         if ($barataa_id <= 0) {
             $msg = "Error: Your account is not linked to a Student ID (linked_id).";
-        } elseif ($_FILES['answer_file']['error'] === UPLOAD_ERR_OK && $qorannoo_id > 0 && $subject_id > 0) {
+        } elseif ($_FILES['answer_file']['error'] === UPLOAD_ERR_OK && $qormaataa_id > 0 && $subject_id > 0) {
             $ext = strtolower(pathinfo($_FILES['answer_file']['name'], PATHINFO_EXTENSION));
             if (in_array($ext, ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png'])) {
                 $dir = __DIR__ . '/uploads/submissions/';
                 if (!is_dir($dir)) mkdir($dir, 0755, true);
-                $safe = 'ans_' . $qorannoo_id . '_' . $subject_id . '_st' . $barataa_id . '_' . time() . '.' . $ext;
+                $safe = 'ans_' . $qormaataa_id . '_' . $subject_id . '_st' . $barataa_id . '_' . time() . '.' . $ext;
                 if (move_uploaded_file($_FILES['answer_file']['tmp_name'], $dir . $safe)) {
                     $db_path = 'uploads/submissions/' . $safe;
-                    $conn->query("DELETE FROM exam_submissions WHERE qorannoo_id = $qorannoo_id AND subject_id = $subject_id AND barataa_id = $barataa_id");
-                    $stmt = $conn->prepare("INSERT INTO exam_submissions (qorannoo_id, subject_id, barataa_id, file_path) VALUES (?, ?, ?, ?)");
-                    $stmt->bind_param("iiis", $qorannoo_id, $subject_id, $barataa_id, $db_path);
+                    $conn->query("DELETE FROM exam_submissions WHERE qormaataa_id = $qormaataa_id AND subject_id = $subject_id AND barataa_id = $barataa_id");
+                    $stmt = $conn->prepare("INSERT INTO exam_submissions (qormaataa_id, subject_id, barataa_id, file_path) VALUES (?, ?, ?, ?)");
+                    $stmt->bind_param("iiis", $qormaataa_id, $subject_id, $barataa_id, $db_path);
                     $stmt->execute() ? $success_msg = "Deebiin kee ergameera!" : $msg = $stmt->error;
                     $stmt->close();
                 }
@@ -501,14 +508,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // INLINE GRADING
     if (isset($_POST['submit_inline_grade'])) {
         require_role(['admin', 'teacher']);
-        $qorannoo_id = (int)($_POST['qorannoo_id'] ?? 0);
+        $qormaataa_id = (int)($_POST['qormaataa_id'] ?? 0);
         $subject_id  = (int)($_POST['subject_id'] ?? 0);
         $barataa_id  = (int)($_POST['barataa_id'] ?? 0);
         $score       = (float)($_POST['qabxii'] ?? 0);
-        if ($qorannoo_id > 0 && $subject_id > 0 && $barataa_id > 0) {
-            $conn->query("DELETE FROM marks WHERE qorannoo_id = $qorannoo_id AND barataa_id = $barataa_id AND subject_id = $subject_id");
-            $stmt = $conn->prepare("INSERT INTO marks (qorannoo_id, barataa_id, subject_id, qabxii) VALUES (?, ?, ?, ?)");
-            $stmt->bind_param("iiid", $qorannoo_id, $barataa_id, $subject_id, $score);
+        if ($qormaataa_id > 0 && $subject_id > 0 && $barataa_id > 0) {
+            $conn->query("DELETE FROM marks WHERE qormaataa_id = $qormaataa_id AND barataa_id = $barataa_id AND subject_id = $subject_id");
+            $stmt = $conn->prepare("INSERT INTO marks (qormaataa_id, barataa_id, subject_id, qabxii) VALUES (?, ?, ?, ?)");
+            $stmt->bind_param("iiid", $qormaataa_id, $barataa_id, $subject_id, $score);
             $stmt->execute() ? $success_msg = "Qabxiin barataa #" . $barataa_id . " galmaa'eera!" : $msg = $stmt->error;
             $stmt->close();
         }
@@ -517,23 +524,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // STUDENT ONLINE MCQ SUBMISSION
     if (isset($_POST['submit_student_online_exam'])) {
         require_role(['student', 'admin']);
-        $qorannoo_id = (int)($_POST['qorannoo_id'] ?? 0);
+        $qormaataa_id = (int)($_POST['qormaataa_id'] ?? 0);
         $subject_id  = (int)($_POST['subject_id'] ?? 0);
         $barataa_id  = (int)($_SESSION['linked_id'] ?? 0);
         $answers     = $_POST['ans'] ?? [];
         if ($barataa_id <= 0) {
             $msg = "Error: Your account is not linked to a Student ID.";
         } else {
-            $chk = $conn->prepare("SELECT submitted_at FROM exam_attempts WHERE qorannoo_id = ? AND subject_id = ? AND barataa_id = ?");
-            $chk->bind_param("iii", $qorannoo_id, $subject_id, $barataa_id);
+            $chk = $conn->prepare("SELECT submitted_at FROM exam_attempts WHERE qormaataa_id = ? AND subject_id = ? AND barataa_id = ?");
+            $chk->bind_param("iii", $qormaataa_id, $subject_id, $barataa_id);
             $chk->execute();
             $att_row = $chk->get_result()->fetch_assoc();
             $chk->close();
             if ($att_row && !empty($att_row['submitted_at'])) {
-                $msg = "Qorannoo kana duraan xumurteetta!";
+                $msg = "Qormaataa kana duraan xumurteetta!";
             } else {
                 $q_stmt = $conn->prepare("SELECT id, deebii_sirrii, qabxii_gaaffii FROM online_questions WHERE qorannoo_id = ? AND subject_id = ?");
-                $q_stmt->bind_param("ii", $qorannoo_id, $subject_id);
+                $q_stmt->bind_param("ii", $qormaataa_id, $subject_id);
                 $q_stmt->execute();
                 $q_res = $q_stmt->get_result();
                 $total_score = 0; $max_score = 0;
@@ -543,16 +550,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (isset($answers[$qid]) && $answers[$qid] === $q['deebii_sirrii']) $total_score += (float)$q['qabxii_gaaffii'];
                 }
                 $q_stmt->close();
-                $conn->query("DELETE FROM marks WHERE qorannoo_id = $qorannoo_id AND barataa_id = $barataa_id AND subject_id = $subject_id");
-                $ins = $conn->prepare("INSERT INTO marks (qorannoo_id, barataa_id, subject_id, qabxii) VALUES (?, ?, ?, ?)");
-                $ins->bind_param("iiid", $qorannoo_id, $barataa_id, $subject_id, $total_score);
+                $conn->query("DELETE FROM marks WHERE qormaataa_id = $qormaataa_id AND barataa_id = $barataa_id AND subject_id = $subject_id");
+                $ins = $conn->prepare("INSERT INTO marks (qormaataa_id, barataa_id, subject_id, qabxii) VALUES (?, ?, ?, ?)");
+                $ins->bind_param("iiid", $qormaataa_id, $barataa_id, $subject_id, $total_score);
                 $ins->execute();
                 $ins->close();
-                $lock = $conn->prepare("INSERT INTO exam_attempts (qorannoo_id, subject_id, barataa_id, submitted_at) VALUES (?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE submitted_at = NOW()");
-                $lock->bind_param("iii", $qorannoo_id, $subject_id, $barataa_id);
+                $lock = $conn->prepare("INSERT INTO exam_attempts (qormaataa_id, subject_id, barataa_id, submitted_at) VALUES (?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE submitted_at = NOW()");
+                $lock->bind_param("iii", $qormaataa_id, $subject_id, $barataa_id);
                 $lock->execute();
                 $lock->close();
-                $success_msg = "Qorannoon xumurameera! Qabxiin kee: " . $total_score . " / " . $max_score;
+                $success_msg = "Qormaani xumurameera! Qabxiin kee: " . $total_score . " / " . $max_score;
             }
         }
     }
@@ -560,28 +567,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // RESET EXAM ATTEMPT
     if (isset($_POST['reset_exam_attempt'])) {
         require_role(['admin', 'teacher']);
-        $qorannoo_id = (int)($_POST['qorannoo_id'] ?? 0);
+        $qorannoo_id = (int)($_POST['qormaataa_id'] ?? 0);
         $subject_id  = (int)($_POST['subject_id'] ?? 0);
         $barataa_id  = (int)($_POST['barataa_id'] ?? 0);
-        $conn->query("DELETE FROM exam_attempts WHERE qorannoo_id = $qorannoo_id AND subject_id = $subject_id AND barataa_id = $barataa_id");
-        $conn->query("DELETE FROM marks WHERE qorannoo_id = $qorannoo_id AND subject_id = $subject_id AND barataa_id = $barataa_id");
-        $success_msg = "Carraan qorannoo barataa #" . $barataa_id . " haqameera.";
+        $conn->query("DELETE FROM exam_attempts WHERE qormaataa_id = $qormaataa_id AND subject_id = $subject_id AND barataa_id = $barataa_id");
+        $conn->query("DELETE FROM marks WHERE qormaataa_id = $qormaataa_id AND subject_id = $subject_id AND barataa_id = $barataa_id");
+        $success_msg = "Carraan qormaataa barataa #" . $barataa_id . " haqameera.";
     }
 
     // MANUAL MARKS
     if (isset($_POST['submit_marks'])) {
         require_role(['admin', 'teacher']);
-        $qorannoo_id = (int)($_POST['qorannoo_id'] ?? 0);
+        $qormaataa_id = (int)($_POST['qormaataa_id'] ?? 0);
         $subject_id  = (int)($_POST['subject_id'] ?? 0);
         $scores      = $_POST['qabxii'] ?? [];
-        $del_stmt = $conn->prepare("DELETE FROM marks WHERE qorannoo_id = ? AND barataa_id = ? AND subject_id = ?");
-        $ins_stmt = $conn->prepare("INSERT INTO marks (qorannoo_id, barataa_id, subject_id, qabxii) VALUES (?, ?, ?, ?)");
+        $del_stmt = $conn->prepare("DELETE FROM marks WHERE qormaataa_id = ? AND barataa_id = ? AND subject_id = ?");
+        $ins_stmt = $conn->prepare("INSERT INTO marks (qormaataa_id, barataa_id, subject_id, qabxii) VALUES (?, ?, ?, ?)");
         foreach ($scores as $barataa_id => $val) {
             if ($val === '' || $val === null) continue;
             $b_id = (int)$barataa_id; $qabxii = (float)$val;
-            $del_stmt->bind_param("iii", $qorannoo_id, $b_id, $subject_id);
+            $del_stmt->bind_param("iii", $qormaataa_id, $b_id, $subject_id);
             $del_stmt->execute();
-            $ins_stmt->bind_param("iiid", $qorannoo_id, $b_id, $subject_id, $qabxii);
+            $ins_stmt->bind_param("iiid", $qormaataa_id, $b_id, $subject_id, $qabxii);
             $ins_stmt->execute();
         }
         $del_stmt->close();
@@ -1052,8 +1059,8 @@ if (isset($_POST['submit_settings'])) {
                 'teacher_form' => ['Galmee Barsiisaa (Add Teacher)', 'fa-user-tie'],
                 'teacher_list' => ['Tarree Barsiisotaa (Teachers)', 'fa-chalkboard-user'],
                 'attendance'   => ['Hirmaannaa (Attendance)', 'fa-clipboard-user'],
-                'exams'        => ['Qorannoowwan (Exams)', 'fa-file-pen'],
-                'online_exam'  => ['Qorannoo Online (Online Exam)', 'fa-laptop-file'],
+                'exams'        => ['Qormaata (Exams)', 'fa-file-pen'],
+                'online_exam'  => ['Qormaata Online (Online Exam)', 'fa-laptop-file'],
                 'mark_manage'  => ['Galmee Qabxii (Marks)', 'fa-pen-to-square'],
                 'result'       => ['Kaardii Bu\'aa (Results)', 'fa-square-poll-vertical'],
                 'promotion'    => ['Ce\'umsa (Promotion)', 'fa-angles-up'],
@@ -1565,14 +1572,14 @@ if (isset($_POST['submit_settings'])) {
 
             <!-- ==================== EXAMS ==================== -->
             <?php elseif ($page == 'exams'): ?>
-                <div class="card-banner"><div class="card-banner-title"><i class="fa-solid fa-file-pen"></i> Qorannoowwan (Manage Exams)</div></div>
+                <div class="card-banner"><div class="card-banner-title"><i class="fa-solid fa-file-pen"></i> Qormaata (Manage Exams)</div></div>
                 <div class="card-body">
                     <?php if(!empty($msg)): ?><div class="alert alert-error"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
                     <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
                     <form action="?page=exams" method="POST">
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                         <div class="form-grid">
-                            <div class="form-group"><label class="form-label">Maqaa Qorannoo *</label><input type="text" name="maqaa_qorannoo" class="form-control" required></div>
+                            <div class="form-group"><label class="form-label">Maqaa Qormaataa *</label><input type="text" name="maqaa_qormaataa" class="form-control" required></div>
                             <div class="form-group">
                                 <label class="form-label">Semisteera *</label>
                                 <select name="semisteera" class="form-select"><option value="Semisteera 1ffaa">Semisteera 1ffaa</option><option value="Semisteera 2ffaa">Semisteera 2ffaa</option></select>
@@ -1586,7 +1593,7 @@ if (isset($_POST['submit_settings'])) {
                     </form>
                     <div class="table-responsive">
                         <table class="data-table">
-                            <thead><tr><th>ID</th><th>Maqaa Qorannoo</th><th>Semisteera</th><th>Yeroo</th><th>Jalqaba - Xumura</th><th>Action</th></tr></thead>
+                            <thead><tr><th>ID</th><th>Maqaa Qormaataa</th><th>Semisteera</th><th>Yeroo</th><th>Jalqaba - Xumura</th><th>Action</th></tr></thead>
                             <tbody>
                                 <?php $res = $conn->query("SELECT * FROM exams ORDER BY id DESC");
                                 if ($res) while($r = $res->fetch_assoc()): ?>
@@ -1613,7 +1620,7 @@ if (isset($_POST['submit_settings'])) {
                 </div>
             <!-- ==================== ONLINE EXAM ==================== -->
             <?php elseif ($page == 'online_exam'): ?>
-                <div class="card-banner"><div class="card-banner-title"><i class="fa-solid fa-laptop-file"></i> Qorannoo Online (Online Exam)</div></div>
+                <div class="card-banner"><div class="card-banner-title"><i class="fa-solid fa-laptop-file"></i> Qormaataa Online (Online Exam)</div></div>
                 <div class="card-body">
                     <?php if(!empty($msg)): ?><div class="alert alert-error"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
                     <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
@@ -1639,12 +1646,12 @@ if (isset($_POST['submit_settings'])) {
 
                     if ($current_role === 'student' && $oe_exam > 0 && $oe_sub > 0 && !empty($_SESSION['linked_id'])) {
                         $st_id = (int)$_SESSION['linked_id'];
-                        $init_att = $conn->prepare("INSERT IGNORE INTO exam_attempts (qorannoo_id, subject_id, barataa_id) VALUES (?, ?, ?)");
+                        $init_att = $conn->prepare("INSERT IGNORE INTO exam_attempts (qormaataa_id, subject_id, barataa_id) VALUES (?, ?, ?)");
                         $init_att->bind_param("iii", $oe_exam, $oe_sub, $st_id);
                         $init_att->execute();
                         $init_att->close();
 
-                        $get_att = $conn->prepare("SELECT submitted_at, TIMESTAMPDIFF(SECOND, started_at, NOW()) AS elapsed_sec FROM exam_attempts WHERE qorannoo_id = ? AND subject_id = ? AND barataa_id = ?");
+                        $get_att = $conn->prepare("SELECT submitted_at, TIMESTAMPDIFF(SECOND, started_at, NOW()) AS elapsed_sec FROM exam_attempts WHERE qormaataa_id = ? AND subject_id = ? AND barataa_id = ?");
                         $get_att->bind_param("iii", $oe_exam, $oe_sub, $st_id);
                         $get_att->execute();
                         $att_info = $get_att->get_result()->fetch_assoc();
@@ -1652,7 +1659,7 @@ if (isset($_POST['submit_settings'])) {
 
                         if ($att_info && !empty($att_info['submitted_at'])) {
                             $already_submitted = true;
-                            $sc_stmt = $conn->prepare("SELECT qabxii FROM marks WHERE qorannoo_id = ? AND subject_id = ? AND barataa_id = ?");
+                            $sc_stmt = $conn->prepare("SELECT qabxii FROM marks WHERE qormaataa_id = ? AND subject_id = ? AND barataa_id = ?");
                             $sc_stmt->bind_param("iii", $oe_exam, $oe_sub, $st_id);
                             $sc_stmt->execute();
                             if ($sc_r = $sc_stmt->get_result()->fetch_assoc()) $saved_score = $sc_r['qabxii'];
@@ -1667,13 +1674,13 @@ if (isset($_POST['submit_settings'])) {
                         <input type="hidden" name="page" value="online_exam">
                         <div class="form-grid">
                             <div class="form-group">
-                                <label class="form-label">Qorannoo (Exam)</label>
-                                <select name="qorannoo_id" class="form-select" required>
+                                <label class="form-label">Qormaata (Exam)</label>
+                                <select name="qormaataa_id" class="form-select" required>
                                     <option value="">-- Select Exam --</option>
                                     <?php $e_res = $conn->query("SELECT * FROM exams ORDER BY id DESC");
                                     if ($e_res) while($e = $e_res->fetch_assoc()): ?>
                                         <option value="<?php echo (int)$e['id']; ?>" <?php if($oe_exam == $e['id']) echo 'selected'; ?>>
-                                            <?php echo htmlspecialchars($e['maqaa_qorannoo'] . ' (' . $e['semisteera'] . ')'); ?>
+                                            <?php echo htmlspecialchars($e['maqaa_qormaataa'] . ' (' . $e['semisteera'] . ')'); ?>
                                         </option>
                                     <?php endwhile; ?>
                                 </select>
@@ -1696,9 +1703,9 @@ if (isset($_POST['submit_settings'])) {
 
                     <?php if (in_array($current_role, ['admin', 'teacher']) && $oe_exam > 0 && $oe_sub > 0): ?>
                         <div class="form-grid" style="margin-bottom:24px;">
-                            <form action="?page=online_exam&qorannoo_id=<?php echo $oe_exam; ?>&subject_id=<?php echo $oe_sub; ?>" method="POST" enctype="multipart/form-data" style="padding:15px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc;">
+                            <form action="?page=online_exam&qormaataa_id=<?php echo $oe_exam; ?>&subject_id=<?php echo $oe_sub; ?>" method="POST" enctype="multipart/form-data" style="padding:15px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc;">
                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                <input type="hidden" name="qorannoo_id" value="<?php echo $oe_exam; ?>">
+                                <input type="hidden" name="qormaataa_id" value="<?php echo $oe_exam; ?>">
                                 <input type="hidden" name="subject_id" value="<?php echo $oe_sub; ?>">
                                 <h4 style="margin-bottom:8px;"><i class="fa-solid fa-file-csv"></i> Bulk Upload Questions (CSV)</h4>
                                 <p style="font-size:12px; color:#475569; margin-bottom:10px;">
@@ -1708,9 +1715,9 @@ if (isset($_POST['submit_settings'])) {
                                 <button type="submit" name="upload_exam_csv" class="btn-primary-save"><i class="fa-solid fa-upload"></i> Upload CSV</button>
                             </form>
 
-                            <form action="?page=online_exam&qorannoo_id=<?php echo $oe_exam; ?>&subject_id=<?php echo $oe_sub; ?>" method="POST" enctype="multipart/form-data" style="padding:15px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc;">
+                            <form action="?page=online_exam&qormaataa_id=<?php echo $oe_exam; ?>&subject_id=<?php echo $oe_sub; ?>" method="POST" enctype="multipart/form-data" style="padding:15px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc;">
                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                <input type="hidden" name="qorannoo_id" value="<?php echo $oe_exam; ?>">
+                                <input type="hidden" name="qormaataa_id" value="<?php echo $oe_exam; ?>">
                                 <input type="hidden" name="subject_id" value="<?php echo $oe_sub; ?>">
                                 <h4 style="margin-bottom:8px;"><i class="fa-solid fa-file-pdf"></i> Upload Exam Paper (PDF / Word)</h4>
                                 <div class="form-group"><input type="text" name="file_title" class="form-control" placeholder="Title (e.g. Midterm Paper)" required></div>
@@ -1727,7 +1734,7 @@ if (isset($_POST['submit_settings'])) {
                         $doc_res = $doc_stmt->get_result();
                         if ($doc_res->num_rows > 0): ?>
                             <div style="margin-bottom:20px; padding:14px; border:1px solid #bae6fd; background:#f0f9ff; border-radius:8px;">
-                                <h4 style="margin-bottom:10px; color:#0369a1;"><i class="fa-solid fa-download"></i> Waraqaa Qorannoo (Downloadable Exam Files)</h4>
+                                <h4 style="margin-bottom:10px; color:#0369a1;"><i class="fa-solid fa-download"></i> Waraqaa Qormaataa (Downloadable Exam Files)</h4>
                                 <?php while($doc = $doc_res->fetch_assoc()): ?>
                                     <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid #e0f2fe;">
                                         <strong><?php echo htmlspecialchars($doc['file_title']); ?></strong>
@@ -1748,11 +1755,11 @@ if (isset($_POST['submit_settings'])) {
                     endif; ?>
 
                     <?php if ($current_role === 'student' && $oe_exam > 0 && $oe_sub > 0): ?>
-                        <form action="?page=online_exam&qorannoo_id=<?php echo $oe_exam; ?>&subject_id=<?php echo $oe_sub; ?>" method="POST" enctype="multipart/form-data" style="margin-bottom:22px; padding:15px; border:1px solid #bbf7d0; background:#f0fdf4; border-radius:8px;">
+                        <form action="?page=online_exam&qormaataa_id=<?php echo $oe_exam; ?>&subject_id=<?php echo $oe_sub; ?>" method="POST" enctype="multipart/form-data" style="margin-bottom:22px; padding:15px; border:1px solid #bbf7d0; background:#f0fdf4; border-radius:8px;">
                             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                            <input type="hidden" name="qorannoo_id" value="<?php echo $oe_exam; ?>">
+                            <input type="hidden" name="qormaataa_id" value="<?php echo $oe_exam; ?>">
                             <input type="hidden" name="subject_id" value="<?php echo $oe_sub; ?>">
-                            <h4 style="margin-bottom:8px; color:#15803d;"><i class="fa-solid fa-file-arrow-up"></i> Deebii Qorannoo Ol-Fe'i (Upload Answer Sheet)</h4>
+                            <h4 style="margin-bottom:8px; color:#15803d;"><i class="fa-solid fa-file-arrow-up"></i> Deebii Qormaataa Ol-Fe'i (Upload Answer Sheet)</h4>
                             <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
                                 <input type="file" name="answer_file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" class="form-control" style="max-width:340px;" required>
                                 <button type="submit" name="submit_answer_sheet" class="btn-primary-save"><i class="fa-solid fa-paper-plane"></i> Submit Answer File</button>
@@ -1781,9 +1788,9 @@ if (isset($_POST['submit_settings'])) {
                                                 <td><?php echo htmlspecialchars($sr['submitted_at']); ?></td>
                                                 <td><a href="<?php echo htmlspecialchars($sr['file_path']); ?>" target="_blank" class="btn-primary-save" style="text-decoration:none; padding:5px 10px; font-size:12px;">View File</a></td>
                                                 <td>
-                                                    <form action="?page=online_exam&qorannoo_id=<?php echo $oe_exam; ?>&subject_id=<?php echo $oe_sub; ?>" method="POST" style="display:flex; gap:6px;">
+                                                    <form action="?page=online_exam&qormaataa_id=<?php echo $oe_exam; ?>&subject_id=<?php echo $oe_sub; ?>" method="POST" style="display:flex; gap:6px;">
                                                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                                        <input type="hidden" name="qorannoo_id" value="<?php echo $oe_exam; ?>">
+                                                        <input type="hidden" name="qormaataa_id" value="<?php echo $oe_exam; ?>">
                                                         <input type="hidden" name="subject_id" value="<?php echo $oe_sub; ?>">
                                                         <input type="hidden" name="barataa_id" value="<?php echo (int)$sr['barataa_id']; ?>">
                                                         <input type="number" step="0.01" min="0" max="100" name="qabxii" value="<?php echo htmlspecialchars($sr['current_score'] ?? ''); ?>" class="form-control" style="width:85px; padding:5px;" required>
@@ -1798,9 +1805,9 @@ if (isset($_POST['submit_settings'])) {
                             </div>
                         <?php endif; $sub_stmt->close(); ?>
 
-                        <form action="?page=online_exam&qorannoo_id=<?php echo $oe_exam; ?>&subject_id=<?php echo $oe_sub; ?>" method="POST" style="margin-bottom:25px; padding:15px; border:1px solid #cbd5e1; border-radius:8px;">
+                        <form action="?page=online_exam&qormaataa_id=<?php echo $oe_exam; ?>&subject_id=<?php echo $oe_sub; ?>" method="POST" style="margin-bottom:25px; padding:15px; border:1px solid #cbd5e1; border-radius:8px;">
                             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                            <input type="hidden" name="qorannoo_id" value="<?php echo $oe_exam; ?>">
+                            <input type="hidden" name="qormaataa_id" value="<?php echo $oe_exam; ?>">
                             <input type="hidden" name="subject_id" value="<?php echo $oe_sub; ?>">
                             <h4 style="margin-bottom:12px;">Gaaffii Haaraa Dabali (Add Single Question)</h4>
                             <div class="form-group"><label class="form-label">Gaaffii *</label><input type="text" name="gaaffii" class="form-control" required></div>
@@ -1819,7 +1826,7 @@ if (isset($_POST['submit_settings'])) {
                     <?php if ($oe_exam > 0 && $oe_sub > 0):
                         if ($current_role === 'student' && $already_submitted): ?>
                             <div style="padding:20px; border:1px solid #86efac; background:#f0fdf4; border-radius:8px; text-align:center;">
-                                <h3 style="color:#15803d; margin-bottom:6px;"><i class="fa-solid fa-circle-check"></i> Qorannoo Kana Xumurteetta (Exam Completed)</h3>
+                                <h3 style="color:#15803d; margin-bottom:6px;"><i class="fa-solid fa-circle-check"></i> Qormaata Kana Xumurteetta (Exam Completed)</h3>
                                 <p style="color:#166534;">Qabxiin kee galmaa'e (Recorded Score): <strong><?php echo htmlspecialchars($saved_score ?? '0'); ?></strong></p>
                             </div>
                         <?php else:
@@ -1845,7 +1852,7 @@ if (isset($_POST['submit_settings'])) {
 
                                 <form id="studentExamForm" action="?page=online_exam&qorannoo_id=<?php echo $oe_exam; ?>&subject_id=<?php echo $oe_sub; ?>" method="POST">
                                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                    <input type="hidden" name="qorannoo_id" value="<?php echo $oe_exam; ?>">
+                                    <input type="hidden" name="qormaataa_id" value="<?php echo $oe_exam; ?>">
                                     <input type="hidden" name="subject_id" value="<?php echo $oe_sub; ?>">
                                     <input type="hidden" name="submit_student_online_exam" value="1">
                                     <?php $num = 1; foreach ($questions_list as $q): ?>
@@ -1888,7 +1895,7 @@ if (isset($_POST['submit_settings'])) {
                                         if (totalSeconds <= 120) box.style.background = '#991b1b';
                                         if (totalSeconds <= 0) {
                                             clearInterval(interval);
-                                            alert('Yeroon qorannoo dhumateera! Deebiin kee ofumaan ergamaa jira.');
+                                            alert('Yeroon qormaataa dhumateera! Deebiin kee ofumaan ergamaa jira.');
                                             form.submit();
                                         }
                                     }, 1000);
@@ -1921,9 +1928,9 @@ if (isset($_POST['submit_settings'])) {
                                                     <td><?php echo $is_done ? '<span style="color:#16a34a;font-weight:600;">Submitted</span>' : '<span style="color:#d97706;font-weight:600;">In Progress</span>'; ?></td>
                                                     <td><strong><?php echo $ar['qabxii'] !== null ? htmlspecialchars($ar['qabxii']) : '-'; ?></strong></td>
                                                     <td>
-                                                        <form action="?page=online_exam&qorannoo_id=<?php echo $oe_exam; ?>&subject_id=<?php echo $oe_sub; ?>" method="POST" style="display:inline;" onsubmit="return confirm('Reset attempt so student can retake?');">
+                                                        <form action="?page=online_exam&qormaataa_id=<?php echo $oe_exam; ?>&subject_id=<?php echo $oe_sub; ?>" method="POST" style="display:inline;" onsubmit="return confirm('Reset attempt so student can retake?');">
                                                             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                                            <input type="hidden" name="qorannoo_id" value="<?php echo $oe_exam; ?>">
+                                                            <input type="hidden" name="qormaataa_id" value="<?php echo $oe_exam; ?>">
                                                             <input type="hidden" name="subject_id" value="<?php echo $oe_sub; ?>">
                                                             <input type="hidden" name="barataa_id" value="<?php echo (int)$ar['barataa_id']; ?>">
                                                             <button type="submit" name="reset_exam_attempt" class="btn-logout" style="border:none; cursor:pointer; padding:5px 10px; font-size:12px;">Reset Attempt</button>
@@ -1945,19 +1952,19 @@ if (isset($_POST['submit_settings'])) {
                 <div class="card-body">
                     <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
                     <?php
-                    $sel_exam = (int)($_GET['qorannoo_id'] ?? 0);
+                    $sel_exam = (int)($_GET['qormaataa_id'] ?? 0);
                     $sel_sub  = (int)($_GET['subject_id'] ?? 0);
                     ?>
                     <form method="GET" class="form-grid" style="margin-bottom:18px;">
                         <input type="hidden" name="page" value="mark_manage">
                         <div class="form-group">
-                            <label class="form-label">Qorannoo (Exam)</label>
-                            <select name="qorannoo_id" class="form-select" required>
+                            <label class="form-label">Qormaataa (Exam)</label>
+                            <select name="qormaataa_id" class="form-select" required>
                                 <option value="">-- Select Exam --</option>
                                 <?php $ex_res = $conn->query("SELECT * FROM exams ORDER BY id DESC");
                                 if ($ex_res) while($ex = $ex_res->fetch_assoc()): ?>
                                     <option value="<?php echo (int)$ex['id']; ?>" <?php if($sel_exam == $ex['id']) echo 'selected'; ?>>
-                                        <?php echo htmlspecialchars($ex['maqaa_qorannoo'] . ' (' . $ex['semisteera'] . ')'); ?>
+                                        <?php echo htmlspecialchars($ex['maqaa_qormaataa'] . ' (' . $ex['semisteera'] . ')'); ?>
                                     </option>
                                 <?php endwhile; ?>
                             </select>
@@ -1980,9 +1987,9 @@ if (isset($_POST['submit_settings'])) {
                     </form>
 
                     <?php if ($sel_exam > 0 && $sel_sub > 0): ?>
-                    <form action="?page=mark_manage&qorannoo_id=<?php echo $sel_exam; ?>&subject_id=<?php echo $sel_sub; ?>" method="POST">
+                    <form action="?page=mark_manage&qormaataa_id=<?php echo $sel_exam; ?>&subject_id=<?php echo $sel_sub; ?>" method="POST">
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                        <input type="hidden" name="qorannoo_id" value="<?php echo $sel_exam; ?>">
+                        <input type="hidden" name="qormaataa_id" value="<?php echo $sel_exam; ?>">
                         <input type="hidden" name="subject_id" value="<?php echo $sel_sub; ?>">
                         <div class="table-responsive">
                             <table class="data-table">
@@ -1990,7 +1997,7 @@ if (isset($_POST['submit_settings'])) {
                                 <tbody>
                                     <?php
                                     $mk_map = [];
-                                    $m_stmt = $conn->prepare("SELECT barataa_id, qabxii FROM marks WHERE qorannoo_id = ? AND subject_id = ?");
+                                    $m_stmt = $conn->prepare("SELECT barataa_id, qabxii FROM marks WHERE qormaataa_id = ? AND subject_id = ?");
                                     $m_stmt->bind_param("ii", $sel_exam, $sel_sub);
                                     $m_stmt->execute();
                                     $m_res = $m_stmt->get_result();
@@ -2030,19 +2037,19 @@ if (isset($_POST['submit_settings'])) {
                 <div class="card-banner no-print"><div class="card-banner-title"><i class="fa-solid fa-square-poll-vertical"></i> Kaardii Bu'aa Qorannoo (Report Card)</div></div>
                 <div class="card-body">
                     <?php
-                    $filter_exam = (int)($_GET['qorannoo_id'] ?? 0);
+                    $filter_exam = (int)($_GET['qormaataa_id'] ?? 0);
                     $filter_st   = ($current_role === 'student') ? (int)($_SESSION['linked_id'] ?? 0) : (int)($_GET['barataa_id'] ?? 0);
                     ?>
                     <form method="GET" class="form-grid no-print" style="margin-bottom:20px;">
                         <input type="hidden" name="page" value="result">
                         <div class="form-group">
-                            <label class="form-label">Qorannoo (Exam)</label>
-                            <select name="qorannoo_id" class="form-select">
+                            <label class="form-label">Qormaataa (Exam)</label>
+                            <select name="qormaataa_id" class="form-select">
                                 <option value="0">-- All Exams --</option>
                                 <?php $ex_res = $conn->query("SELECT * FROM exams ORDER BY id DESC");
                                 if ($ex_res) while($ex = $ex_res->fetch_assoc()): ?>
                                     <option value="<?php echo (int)$ex['id']; ?>" <?php if($filter_exam == $ex['id']) echo 'selected'; ?>>
-                                        <?php echo htmlspecialchars($ex['maqaa_qorannoo'] . ' (' . $ex['semisteera'] . ')'); ?>
+                                        <?php echo htmlspecialchars($ex['maqaa_qormaataa'] . ' (' . $ex['semisteera'] . ')'); ?>
                                     </option>
                                 <?php endwhile; ?>
                             </select>
@@ -2078,9 +2085,9 @@ if (isset($_POST['submit_settings'])) {
 </div>
                         <?php
                         $where = [];
-                        if ($filter_exam > 0) $where[] = "m.qorannoo_id = $filter_exam";
+                        if ($filter_exam > 0) $where[] = "m.qormaataa_id = $filter_exam";
                         if ($filter_st > 0)   $where[] = "m.barataa_id = $filter_st";
-                        $sql = "SELECT m.*, e.maqaa_qorannoo, e.semisteera, sub.maqaa_gosa_barnootaa, st.* FROM marks m LEFT JOIN exams e ON m.qorannoo_id = e.id LEFT JOIN subjects sub ON m.subject_id = sub.id LEFT JOIN students st ON m.barataa_id = st.id";
+                        $sql = "SELECT m.*, e.maqaa_qormaataa, e.semisteera, sub.maqaa_gosa_barnootaa, st.* FROM marks m LEFT JOIN exams e ON m.qormaataa_id = e.id LEFT JOIN subjects sub ON m.subject_id = sub.id LEFT JOIN students st ON m.barataa_id = st.id";
                         if (!empty($where)) $sql .= " WHERE " . implode(" AND ", $where);
                         $sql .= " ORDER BY m.barataa_id ASC, sub.id ASC";
                         $res = $conn->query($sql);
@@ -2096,7 +2103,7 @@ if (isset($_POST['submit_settings'])) {
                                         <th>#</th>
                                         <?php if ($filter_st == 0): ?><th>Barataa</th><?php endif; ?>
                                         <th>Gosa Barnootaa</th>
-                                        <th>Qorannoo</th>
+                                        <th>Qormaataa</th>
                                         <th>Qabxii</th>
                                         <th>Sadarkaa</th>
                                     </tr>
@@ -2111,7 +2118,7 @@ if (isset($_POST['submit_settings'])) {
                                             <td><?php echo $i++; ?></td>
                                             <?php if ($filter_st == 0): ?><td><strong><?php echo htmlspecialchars($st_name); ?></strong></td><?php endif; ?>
                                             <td><?php echo htmlspecialchars($r['maqaa_gosa_barnootaa'] ?? '-'); ?></td>
-                                            <td><?php echo htmlspecialchars(($r['maqaa_qorannoo'] ?? '') . ' (' . ($r['semisteera'] ?? '') . ')'); ?></td>
+                                            <td><?php echo htmlspecialchars(($r['maqaa_qormaataa'] ?? '') . ' (' . ($r['semisteera'] ?? '') . ')'); ?></td>
                                             <td><strong><?php echo number_format($sc, 2); ?></strong></td>
                                             <td><?php echo $grade; ?></td>
                                         </tr>

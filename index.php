@@ -1039,13 +1039,6 @@ if (isset($_POST['submit_settings'])) {
     </div>
 </header>
 
-        <div class="topbar-user">
-            <span><i class="fa-solid fa-user"></i> <?php echo htmlspecialchars($_SESSION['full_name'] ?? $_SESSION['username']); ?></span>
-            <span class="badge-role"><?php echo htmlspecialchars($current_role); ?></span>
-            <a href="?logout=1" class="btn-logout"><i class="fa-solid fa-right-from-bracket"></i> Logout</a>
-        </div>
-    </header>
-
     <div class="layout">
         <aside class="sidebar">
             <?php

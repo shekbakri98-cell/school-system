@@ -100,10 +100,21 @@ if (isset($_POST['login_submit'])) {
 
 $school_name   = "Boreda Secondary School";
 $academic_year = "2018 / 2026";
-$set_res = $conn->query("SELECT school_name, academic_year FROM settings WHERE id = 1");
+$school_logo   = file_exists(__DIR__ . '/logo.png') ? 'logo.png' : '';
+
+// Auto-add logo_data column to settings if missing (stores Data URI so it persists on Render)
+$col_chk = $conn->query("SHOW COLUMNS FROM settings LIKE 'logo_data'");
+if ($col_chk && $col_chk->num_rows === 0) {
+    @$conn->query("ALTER TABLE settings ADD COLUMN logo_data LONGTEXT NULL");
+}
+
+$set_res = $conn->query("SELECT school_name, academic_year, logo_data FROM settings WHERE id = 1");
 if ($set_res && $s_row = $set_res->fetch_assoc()) {
     $school_name   = $s_row['school_name'];
     $academic_year = $s_row['academic_year'];
+    if (!empty($s_row['logo_data'])) {
+        $school_logo = $s_row['logo_data'];
+    }
 }
 
 if (!isset($_SESSION['user_id'])):
@@ -131,11 +142,15 @@ if (!isset($_SESSION['user_id'])):
 </head>
 <body>
     <div class="login-card">
-        <div class="login-header">
-            <i class="fa-solid fa-graduation-cap"></i>
-            <h2><?php echo htmlspecialchars($school_name); ?></h2>
-            <p style="font-size: 13px; opacity: 0.9; margin-top: 4px;">Staff & Student Portal</p>
-        </div>
+       <div class="login-header">
+    <?php if (!empty($school_logo)): ?>
+        <img src="<?php echo htmlspecialchars($school_logo); ?>" alt="School Logo" style="width:78px; height:78px; object-fit:cover; border-radius:50%; background:#fff; padding:3px; margin-bottom:10px; box-shadow:0 3px 10px rgba(0,0,0,0.25);">
+    <?php else: ?>
+        <i class="fa-solid fa-graduation-cap"></i>
+    <?php endif; ?>
+    <h2><?php echo htmlspecialchars($school_name); ?></h2>
+    <p style="font-size: 13px; opacity: 0.9; margin-top: 4px;">Staff & Student Portal</p>
+</div>
         <div class="login-body">
             <?php if (!empty($auth_error)): ?><div class="alert-error"><?php echo htmlspecialchars($auth_error); ?></div><?php endif; ?>
             <form method="POST" action="index.php">
@@ -673,23 +688,74 @@ $msg = "Current password is incorrect.";
 }
 }
 if (isset($_POST['submit_settings'])) {
-require_role(['admin']);
-$s_name = trim($_POST['school_name'] ?? '');
-$a_year = trim($_POST['academic_year'] ?? '');
-if ($s_name !== '' && $a_year !== '') {
-$stmt = $conn->prepare("INSERT INTO settings (id, school_name, academic_year)
-VALUES (1, ?, ?) ON DUPLICATE KEY UPDATE school_name = VALUES(school_name), 
-academic_year = VALUES(academic_year)");
-$stmt->bind_param("ss", $s_name, $a_year);
-if ($stmt->execute()) {
-$school_name = $s_name;
-$academic_year = $a_year;
-$success_msg = "Settings updated!";
+    require_role(['admin']);
+    $s_name = trim($_POST['school_name'] ?? '');
+    $a_year = trim($_POST['academic_year'] ?? '');
+
+    if ($s_name !== '' && $a_year !== '') {
+        $new_logo_data = null;
+
+        // Handle logo removal if requested
+        if (isset($_POST['remove_logo'])) {
+            $conn->query("UPDATE settings SET logo_data = NULL WHERE id = 1");
+            $school_logo = file_exists(__DIR__ . '/logo.png') ? 'logo.png' : '';
+        }
+
+        // Handle new logo upload
+        if (isset($_FILES['school_logo_file']) && $_FILES['school_logo_file']['error'] === UPLOAD_ERR_OK) {
+            $tmp_path = $_FILES['school_logo_file']['tmp_name'];
+            $file_size = $_FILES['school_logo_file']['size'];
+            $mime = mime_content_type($tmp_path);
+            $allowed_mimes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+
+            if (!in_array($mime, $allowed_mimes)) {
+                $msg = "Invalid image format. Please upload a PNG, JPG, or WEBP logo.";
+            } elseif ($file_size > 2 * 1024 * 1024) {
+                $msg = "Logo file is too large (maximum 2MB).";
+            } else {
+                $raw_data = file_get_contents($tmp_path);
+                $new_logo_data = 'data:' . $mime . ';base64,' . base64_encode($raw_data);
+
+                // Also save physical copy to uploads/logo.png for local convenience
+                if (!is_dir(__DIR__ . '/uploads')) {
+                    @mkdir(__DIR__ . '/uploads', 0755, true);
+                }
+                @file_put_contents(__DIR__ . '/uploads/school_logo.png', $raw_data);
+            }
+        }
+
+        if (empty($msg)) {
+            if ($new_logo_data !== null) {
+                $stmt = $conn->prepare("INSERT INTO settings (id, school_name, academic_year, logo_data)
+                    VALUES (1, ?, ?, ?) ON DUPLICATE KEY UPDATE
+                    school_name = VALUES(school_name),
+                    academic_year = VALUES(academic_year),
+                    logo_data = VALUES(logo_data)");
+                $stmt->bind_param("sss", $s_name, $a_year, $new_logo_data);
+                if ($stmt->execute()) {
+                    $school_name   = $s_name;
+                    $academic_year = $a_year;
+                    $school_logo   = $new_logo_data;
+                    $success_msg   = "Settings and school logo updated!";
+                }
+                $stmt->close();
+            } else {
+                $stmt = $conn->prepare("INSERT INTO settings (id, school_name, academic_year)
+                    VALUES (1, ?, ?) ON DUPLICATE KEY UPDATE
+                    school_name = VALUES(school_name),
+                    academic_year = VALUES(academic_year)");
+                $stmt->bind_param("ss", $s_name, $a_year);
+                if ($stmt->execute()) {
+                    $school_name   = $s_name;
+                    $academic_year = $a_year;
+                    $success_msg   = "Settings updated!";
+                }
+                $stmt->close();
+            }
+        }
+    }
 }
-$stmt->close();
-}
-}
-}
+
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -737,10 +803,14 @@ $stmt->close();
 </head>
 <body>
     <header class="topbar">
-        <div class="topbar-brand">
-            <i class="fa-solid fa-graduation-cap"></i>
-            <span><?php echo htmlspecialchars($school_name); ?></span>
-        </div>
+       <div class="topbar-brand">
+    <?php if (!empty($school_logo)): ?>
+        <img src="<?php echo htmlspecialchars($school_logo); ?>" alt="School Logo" style="width:38px; height:38px; object-fit:cover; border-radius:50%; background:#fff; padding:2px;">
+    <?php else: ?>
+        <i class="fa-solid fa-graduation-cap"></i>
+    <?php endif; ?>
+    <span><?php echo htmlspecialchars($school_name); ?></span>
+</div>
         <div class="topbar-user">
             <span><i class="fa-solid fa-user"></i> <?php echo htmlspecialchars($_SESSION['full_name'] ?? $_SESSION['username']); ?></span>
             <span class="badge-role"><?php echo htmlspecialchars($current_role); ?></span>
@@ -1749,10 +1819,13 @@ $stmt->close();
 
                     <div id="printableReportCard" style="border:2px solid #0f2942; border-radius:10px; padding:24px; background:#fff;">
                         <div style="text-align:center; border-bottom:2px solid #0f2942; padding-bottom:14px; margin-bottom:18px;">
-                            <h2 style="color:#0f2942; margin-bottom:4px;"><?php echo htmlspecialchars($school_name); ?></h2>
-                            <p style="font-size:14px; color:#475569;"><strong>Kaardii Bu'aa Barataa (Official Student Report Card)</strong></p>
-                            <p style="font-size:13px; color:#64748b;">Bara Barnootaa: <?php echo htmlspecialchars($academic_year); ?></p>
-                        </div>
+    <?php if (!empty($school_logo)): ?>
+        <img src="<?php echo htmlspecialchars($school_logo); ?>" alt="School Logo" style="width:68px; height:68px; object-fit:cover; border-radius:50%; margin-bottom:8px;">
+    <?php endif; ?>
+    <h2 style="color:#0f2942; margin-bottom:4px;"><?php echo htmlspecialchars($school_name); ?></h2>
+    <p style="font-size:14px; color:#475569;"><strong>Kaardii Bu'aa Barataa (Official Student Report Card)</strong></p>
+    <p style="font-size:13px; color:#64748b;">Bara Barnootaa: <?php echo htmlspecialchars($academic_year); ?></p>
+</div>
                         <?php
                         $where = [];
                         if ($filter_exam > 0) $where[] = "m.qorannoo_id = $filter_exam";
@@ -1981,23 +2054,63 @@ $stmt->close();
                     </div>
                 </div>
 
-            <!-- ==================== SETTINGS ==================== -->
-            <?php elseif ($page == 'settings'): ?>
-                <div class="card-banner"><div class="card-banner-title"><i class="fa-solid fa-gear"></i> Qindaa'ina Mana Barumsaa (Settings)</div></div>
-                <div class="card-body">
-                    <?php if(!empty($msg)): ?><div class="alert alert-error"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
-                    <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
-                    <form action="?page=settings" method="POST">
-                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                        <div class="form-grid">
-                            <div class="form-group"><label class="form-label">School Name *</label><input type="text" name="school_name" class="form-control" value="<?php echo htmlspecialchars($school_name); ?>" required></div>
-                            <div class="form-group"><label class="form-label">Academic Year *</label><input type="text" name="academic_year" class="form-control" value="<?php echo htmlspecialchars($academic_year); ?>" required></div>
-                        </div>
-                        <div class="form-actions"><button type="submit" name="submit_settings" class="btn-primary-save"><i class="fa-solid fa-floppy-disk"></i> Save Settings</button></div>
-                    </form>
-                </div>
+           <!-- ==================== SETTINGS ==================== -->
+<?php elseif ($page == 'settings'): ?>
+    <div class="card-banner"><div class="card-banner-title"><i class="fa-solid fa-gear"></i> Qindaa'ina Mana Barumsaa (Settings)</div></div>
+    <div class="card-body">
+        <?php if(!empty($msg)): ?><div class="alert alert-error"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
+        <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
 
-            <?php else: ?>
+        <form action="?page=settings" method="POST" enctype="multipart/form-data">
+            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">School Name *</label>
+                    <input type="text" name="school_name" class="form-control" value="<?php echo htmlspecialchars($school_name); ?>" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Academic Year *</label>
+                    <input type="text" name="academic_year" class="form-control" value="<?php echo htmlspecialchars($academic_year); ?>" required>
+                </div>
+            </div>
+
+            <div style="margin-top:16px; padding:16px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; max-width:540px;">
+                <label class="form-label"><i class="fa-solid fa-image"></i> Asxaa Mana Barumsaa (School Logo)</label>
+                <div style="display:flex; align-items:center; gap:16px; margin-top:10px; flex-wrap:wrap;">
+                    <img id="logoPreview"
+                         src="<?php echo !empty($school_logo) ? htmlspecialchars($school_logo) : 'https://placeholder.com'; ?>"
+                         alt="Logo Preview"
+                         style="width:80px; height:80px; object-fit:cover; border-radius:50%; border:2px solid #0284c7; background:#fff; padding:3px;">
+                    <div style="flex:1; min-width:220px;">
+                        <input type="file" name="school_logo_file" accept="image/png, image/jpeg, image/webp" class="form-control" onchange="previewSelectedLogo(this)">
+                        <p style="font-size:12px; color:#64748b; margin-top:6px;">PNG, JPG, or WEBP (Max 2MB). Updates login, header, and report cards.</p>
+                        <?php if (!empty($school_logo)): ?>
+                            <label style="display:inline-flex; align-items:center; gap:6px; margin-top:8px; font-size:12.5px; color:#dc2626; cursor:pointer;">
+                                <input type="checkbox" name="remove_logo" value="1"> Remove custom logo
+                            </label>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-actions" style="margin-top:18px;">
+                <button type="submit" name="submit_settings" class="btn-primary-save"><i class="fa-solid fa-floppy-disk"></i> Save Settings</button>
+            </div>
+        </form>
+
+        <script>
+        function previewSelectedLogo(input) {
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    document.getElementById('logoPreview').src = e.target.result;
+                };
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+        </script>
+    </div>
+
                 <div class="card-body"><p>Page not found.</p></div>
             <?php endif; ?>
             </div>

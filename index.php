@@ -108,6 +108,19 @@ if ($col_chk && $col_chk->num_rows === 0) {
     @$conn->query("ALTER TABLE settings ADD COLUMN logo_data LONGTEXT NULL");
 }
 
+// Auto-add fan_number, maqaa_wabii, and bilbila_wabii to students table if missing
+$student_extra_cols = [
+    'fan_number'    => 'VARCHAR(32) NULL',
+    'maqaa_wabii'   => 'VARCHAR(150) NULL',
+    'bilbila_wabii' => 'VARCHAR(30) NULL'
+];
+foreach ($student_extra_cols as $col_name => $col_def) {
+    $s_chk = $conn->query("SHOW COLUMNS FROM students LIKE '$col_name'");
+    if ($s_chk && $s_chk->num_rows === 0) {
+        @$conn->query("ALTER TABLE students ADD COLUMN $col_name $col_def");
+    }
+}
+
 $set_res = $conn->query("SELECT school_name, academic_year, logo_data FROM settings WHERE id = 1");
 if ($set_res && $s_row = $set_res->fetch_assoc()) {
     $school_name   = $s_row['school_name'];
@@ -248,45 +261,55 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $success_msg = "Subject deleted.";
     }
 
-    // STUDENT
+        // STUDENT
     if (isset($_POST['submit_student'])) {
         require_role(['admin']);
-        $st_cols = [];
-        $col_res = $conn->query("SHOW COLUMNS FROM students");
-        if ($col_res) while ($c = $col_res->fetch_assoc()) $st_cols[] = $c['Field'];
+        $fan_number = trim($_POST['fan_number'] ?? '');
 
-        $map = [
-            'id_nambarii'   => trim($_POST['id_nambarii'] ?? ''),
-            'maqaa_barataa' => trim($_POST['maqaa_barataa'] ?? ''),
-            'full_name'     => trim($_POST['maqaa_barataa'] ?? ''),
-            'saala'         => trim($_POST['saala'] ?? ''),
-            'daree_id'      => (int)($_POST['daree_id'] ?? 0),
-            'class_id'      => (int)($_POST['daree_id'] ?? 0),
-            'kutaa_id'      => (int)($_POST['kutaa_id'] ?? 0),
-            'section_id'    => (int)($_POST['kutaa_id'] ?? 0),
-            'bilbila'       => trim($_POST['bilbila'] ?? ''),
-            'phone'         => trim($_POST['bilbila'] ?? ''),
-            'teessoo'       => trim($_POST['teessoo'] ?? '')
-        ];
+        if ($fan_number !== '' && !preg_match('/^\d{16}$/', $fan_number)) {
+            $msg = "Lakkoofsi FAN dijiitii 16 ta'uu qaba (FAN Number must be 16 digits).";
+        } else {
+            $st_cols = [];
+            $col_res = $conn->query("SHOW COLUMNS FROM students");
+            if ($col_res) while ($c = $col_res->fetch_assoc()) $st_cols[] = $c['Field'];
 
-        $fields = []; $placeholders = []; $types = ''; $values = [];
-        foreach ($map as $col => $val) {
-            if (in_array($col, $st_cols)) {
-                $fields[] = "`$col`";
-                $placeholders[] = '?';
-                $types .= is_int($val) ? 'i' : 's';
-                $values[] = $val;
+            $map = [
+                'id_nambarii'   => trim($_POST['id_nambarii'] ?? ''),
+                'maqaa_barataa' => trim($_POST['maqaa_barataa'] ?? ''),
+                'full_name'     => trim($_POST['maqaa_barataa'] ?? ''),
+                'saala'         => trim($_POST['saala'] ?? ''),
+                'daree_id'      => (int)($_POST['daree_id'] ?? 0),
+                'class_id'      => (int)($_POST['daree_id'] ?? 0),
+                'kutaa_id'      => (int)($_POST['kutaa_id'] ?? 0),
+                'section_id'    => (int)($_POST['kutaa_id'] ?? 0),
+                'bilbila'       => trim($_POST['bilbila'] ?? ''),
+                'phone'         => trim($_POST['bilbila'] ?? ''),
+                'teessoo'       => trim($_POST['teessoo'] ?? ''),
+                'fan_number'    => $fan_number,
+                'maqaa_wabii'   => trim($_POST['maqaa_wabii'] ?? ''),
+                'bilbila_wabii' => trim($_POST['bilbila_wabii'] ?? '')
+            ];
+
+            $fields = []; $placeholders = []; $types = ''; $values = [];
+            foreach ($map as $col => $val) {
+                if (in_array($col, $st_cols)) {
+                    $fields[] = "`$col`";
+                    $placeholders[] = '?';
+                    $types .= is_int($val) ? 'i' : 's';
+                    $values[] = $val;
+                }
+            }
+            if (!empty($fields)) {
+                $sql = "INSERT INTO students (" . implode(', ', $fields) . ") VALUES (" . implode(', ', $placeholders) . ")";
+                $stmt = $conn->prepare($sql);
+                $stmt->bind_param($types, ...$values);
+                try { $stmt->execute(); $success_msg = "Barataan (Student) galmaa'eera!"; }
+                catch (mysqli_sql_exception $e) { $msg = ($e->getCode() == 1062) ? "Student ID or FAN Number already exists." : $e->getMessage(); }
+                $stmt->close();
             }
         }
-        if (!empty($fields)) {
-            $sql = "INSERT INTO students (" . implode(', ', $fields) . ") VALUES (" . implode(', ', $placeholders) . ")";
-            $stmt = $conn->prepare($sql);
-            $stmt->bind_param($types, ...$values);
-            try { $stmt->execute(); $success_msg = "Barataan (Student) galmaa'eera!"; }
-            catch (mysqli_sql_exception $e) { $msg = ($e->getCode() == 1062) ? "Student ID already exists." : $e->getMessage(); }
-            $stmt->close();
-        }
     }
+
     if (isset($_POST['delete_student_id'])) {
         require_role(['admin']);
         $del_id = (int)$_POST['delete_student_id'];
@@ -1008,37 +1031,7 @@ if (isset($_POST['submit_settings'])) {
                     </div>
                 </div>
 
-            <!-- ==================== SUBJECT ==================== -->
-            <?php elseif ($page == 'subject'): ?>
-                <div class="card-banner"><div class="card-banner-title"><i class="fa-solid fa-book"></i> Gosa Barnootaa (Subjects)</div></div>
-                <div class="card-body">
-                    <?php if(!empty($msg)): ?><div class="alert alert-error"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
-                    <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
-                    <form action="?page=subject" method="POST">
-                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                        <div class="form-grid">
-                            <div class="form-group">
-                                <label class="form-label">Daree (Class) *</label>
-                                <select name="daree_id" class="form-select" required>
-                                    <option value="">-- Select Class --</option>
-                                    <?php $c_res = $conn->query("SELECT * FROM classes ORDER BY id ASC");
-                                    if ($c_res) while($c = $c_res->fetch_assoc()): ?>
-                                        <option value="<?php echo (int)$c['id']; ?>"><?php echo htmlspecialchars($c['maqaa_daree']); ?></option>
-                                    <?php endwhile; ?>
-                                </select>
-                            </div>
-                            <div class="form-group"><label class="form-label">Maqaa Gosa Barnootaa *</label><input type="text" name="maqaa_gosa_barnootaa" class="form-control" required></div>
-                            <div class="form-group">
-                                <label class="form-label">Barsiisaa (Teacher)</label>
-                                <select name="barsiisaa_id" class="form-select">
-                                    <option value="">-- Optional --</option>
-                                    <?php $t_res = $conn->query("SELECT id, maqaa_barsiisaa FROM teachers ORDER BY maqaa_barsiisaa ASC");
-                                    if ($t_res) while($t = $t_res->fetch_assoc()): ?>
-                                        <option value="<?php echo (int)$t['id']; ?>"><?php echo htmlspecialchars($t['maqaa_barsiisaa']); ?></option>
-                                    <?php endwhile; ?>
-                                </select>
-                            </div>
-                        </div>            <!-- ==================== SUBJECT ==================== -->
+                      <!-- ==================== SUBJECT ==================== -->
             <?php elseif ($page == 'subject'): ?>
                 <div class="card-banner"><div class="card-banner-title"><i class="fa-solid fa-book"></i> Gosa Barnootaa (Subjects)</div></div>
                 <div class="card-body">
@@ -1133,19 +1126,34 @@ if (isset($_POST['submit_settings'])) {
                             </div>
                             <div class="form-group"><label class="form-label">Bilbila (Phone)</label><input type="text" name="bilbila" class="form-control" placeholder="09..."></div>
                             <div class="form-group"><label class="form-label">Teessoo (Address)</label><input type="text" name="teessoo" class="form-control"></div>
+                            <div class="form-group"><label class="form-label">Lakkoofsa FAN (FAN Number)</label><input type="text" name="fan_number" class="form-control" maxlength="16" pattern="\d{16}" placeholder="16-digit Fayda FAN"></div>
+                            <div class="form-group"><label class="form-label">Maqaa Wabii (Guardian Name)</label><input type="text" name="maqaa_wabii" class="form-control" placeholder="Maqaa guutuu wabii"></div>
+                            <div class="form-group"><label class="form-label">Bilbila Wabii (Guardian Phone)</label><input type="text" name="bilbila_wabii" class="form-control" placeholder="09..."></div>
                         </div>
                         <div class="form-actions"><button type="submit" name="submit_student" class="btn-primary-save"><i class="fa-solid fa-floppy-disk"></i> Save Student</button></div>
                     </form>
                 </div>
 
-            <!-- ==================== STUDENT LIST ==================== -->
+                       <!-- ==================== STUDENT LIST ==================== -->
             <?php elseif ($page == 'student_list'): ?>
                 <div class="card-banner"><div class="card-banner-title"><i class="fa-solid fa-user-graduate"></i> Tarree Barattootaa (Students List)</div></div>
                 <div class="card-body">
                     <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
                     <div class="table-responsive">
                         <table class="data-table">
-                            <thead><tr><th>DB ID</th><th>Student ID</th><th>Maqaa Barataa</th><th>Saala</th><th>Bilbila</th><th>Action</th></tr></thead>
+                            <thead>
+                                <tr>
+                                    <th>DB ID</th>
+                                    <th>Student ID</th>
+                                    <th>FAN Number</th>
+                                    <th>Maqaa Barataa</th>
+                                    <th>Saala</th>
+                                    <th>Bilbila</th>
+                                    <th>Maqaa Wabii</th>
+                                    <th>Bilbila Wabii</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
                             <tbody>
                                 <?php $res = $conn->query("SELECT * FROM students ORDER BY id DESC");
                                 if ($res) while($r = $res->fetch_assoc()):
@@ -1154,9 +1162,12 @@ if (isset($_POST['submit_settings'])) {
                                     <tr>
                                         <td><?php echo (int)$r['id']; ?></td>
                                         <td><?php echo htmlspecialchars($r['id_nambarii'] ?? '-'); ?></td>
+                                        <td><?php echo htmlspecialchars(!empty($r['fan_number']) ? $r['fan_number'] : '-'); ?></td>
                                         <td><strong><?php echo htmlspecialchars($sname); ?></strong></td>
                                         <td><?php echo htmlspecialchars($r['saala'] ?? '-'); ?></td>
                                         <td><?php echo htmlspecialchars($r['bilbila'] ?? $r['phone'] ?? '-'); ?></td>
+                                        <td><?php echo htmlspecialchars(!empty($r['maqaa_wabii']) ? $r['maqaa_wabii'] : '-'); ?></td>
+                                        <td><?php echo htmlspecialchars(!empty($r['bilbila_wabii']) ? $r['bilbila_wabii'] : '-'); ?></td>
                                         <td>
                                             <?php if ($current_role === 'admin'): ?>
                                             <form method="POST" style="display:inline;" onsubmit="return confirm('Delete student?');">

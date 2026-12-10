@@ -138,7 +138,7 @@ if (!isset($_SESSION['user_id'])):
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - <?php echo htmlspecialchars($school_name); ?></title>
-   <link rel="stylesheet" href="https://jsdelivr.net">
+   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css">
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, sans-serif; }
         body { background: linear-gradient(135deg, #07192c 0%, #0d2b4b 100%); min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
@@ -786,7 +786,7 @@ if (isset($_POST['submit_settings'])) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars($school_name); ?> - Management Portal</title>
-    <link rel="stylesheet" href="https://jsdelivr.net">
+     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css">
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, sans-serif; }
         body { background: #f1f5f9; color: #0f172a; min-height: 100vh; display: flex; flex-direction: column; }

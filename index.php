@@ -1768,7 +1768,7 @@ if (isset($_POST['submit_settings'])) {
                     <?php endif; ?>
 
                     <?php if (in_array($current_role, ['admin', 'teacher']) && $oe_exam > 0 && $oe_sub > 0):
-                        $sub_stmt = $conn->prepare("SELECT es.*, st.*, m.qabxii AS current_score FROM exam_submissions es LEFT JOIN students st ON es.barataa_id = st.id LEFT JOIN marks m ON m.qorannoo_id = es.qorannoo_id AND m.subject_id = es.subject_id AND m.barataa_id = es.barataa_id WHERE es.qorannoo_id = ? AND es.subject_id = ? ORDER BY es.submitted_at DESC");
+                        $sub_stmt = $conn->prepare("SELECT es.*, st.*, m.qabxii AS current_score FROM exam_submissions es LEFT JOIN students st ON es.barataa_id = st.id LEFT JOIN marks m ON m.qormaata_id = es.qormaataa_id AND m.subject_id = es.subject_id AND m.barataa_id = es.barataa_id WHERE es.qormaataa_id = ? AND es.subject_id = ? ORDER BY es.submitted_at DESC");
                         $sub_stmt->bind_param("ii", $oe_exam, $oe_sub);
                         $sub_stmt->execute();
                         $sub_res = $sub_stmt->get_result();
@@ -1906,7 +1906,7 @@ if (isset($_POST['submit_settings'])) {
                         endif;
 
                         if (in_array($current_role, ['admin', 'teacher'])):
-                            $att_list = $conn->prepare("SELECT ea.*, st.*, m.qabxii FROM exam_attempts ea LEFT JOIN students st ON ea.barataa_id = st.id LEFT JOIN marks m ON m.qorannoo_id = ea.qorannoo_id AND m.subject_id = ea.subject_id AND m.barataa_id = ea.barataa_id WHERE ea.qorannoo_id = ? AND ea.subject_id = ? ORDER BY ea.started_at DESC");
+                            $att_list = $conn->prepare("SELECT ea.*, st.*, m.qabxii FROM exam_attempts ea LEFT JOIN students st ON ea.barataa_id = st.id LEFT JOIN marks m ON m.qormaataa_id = ea.qormaataa_id AND m.subject_id = ea.subject_id AND m.barataa_id = ea.barataa_id WHERE ea.qormaataa_id = ? AND ea.subject_id = ? ORDER BY ea.started_at DESC");
                             $att_list->bind_param("ii", $oe_exam, $oe_sub);
                             $att_list->execute();
                             $att_rows = $att_list->get_result();

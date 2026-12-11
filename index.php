@@ -382,8 +382,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $guyyaa_jalqaba = $_POST['guyyaa_jalqaba'] ?? '';
         $guyyaa_xumura  = $_POST['guyyaa_xumura'] ?? '';
         $yeroo_daqiiqaa = max(1, (int)($_POST['yeroo_daqiiqaa'] ?? 30));
-        $stmt = $conn->prepare("INSERT INTO exams (maqaa_qorannoo, semisteera, bara_barnootaa, guyyaa_jalqaba, guyyaa_xumura, yeroo_daqiiqaa) VALUES (?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("sssssi", $maqaa_qorannoo, $semisteera, $bara_barnootaa, $guyyaa_jalqaba, $guyyaa_xumura, $yeroo_daqiiqaa);
+        $stmt = $conn->prepare("INSERT INTO exams (maqaa_qormaataa, semisteera, bara_barnootaa, guyyaa_jalqaba, guyyaa_xumura, yeroo_daqiiqaa) VALUES (?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("sssssi", $maqaa_qormaataa, $semisteera, $bara_barnootaa, $guyyaa_jalqaba, $guyyaa_xumura, $yeroo_daqiiqaa);
         $stmt->execute() ? $success_msg = "Qormaanni (Exam) galmaa'eera!" : $msg = $stmt->error;
         $stmt->close();
     }
@@ -567,7 +567,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // RESET EXAM ATTEMPT
     if (isset($_POST['reset_exam_attempt'])) {
         require_role(['admin', 'teacher']);
-        $qorannoo_id = (int)($_POST['qormaataa_id'] ?? 0);
+        $qormaataa_id = (int)($_POST['qormaataa_id'] ?? 0);
         $subject_id  = (int)($_POST['subject_id'] ?? 0);
         $barataa_id  = (int)($_POST['barataa_id'] ?? 0);
         $conn->query("DELETE FROM exam_attempts WHERE qormaataa_id = $qormaataa_id AND subject_id = $subject_id AND barataa_id = $barataa_id");

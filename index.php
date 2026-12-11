@@ -539,7 +539,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($att_row && !empty($att_row['submitted_at'])) {
                 $msg = "Qormaataa kana duraan xumurteetta!";
             } else {
-                $q_stmt = $conn->prepare("SELECT id, deebii_sirrii, qabxii_gaaffii FROM online_questions WHERE qorannoo_id = ? AND subject_id = ?");
+                $q_stmt = $conn->prepare("SELECT id, deebii_sirrii, qabxii_gaaffii FROM online_questions WHERE qormaataa_id = ? AND subject_id = ?");
                 $q_stmt->bind_param("ii", $qormaataa_id, $subject_id);
                 $q_stmt->execute();
                 $q_res = $q_stmt->get_result();
@@ -1599,7 +1599,7 @@ if (isset($_POST['submit_settings'])) {
                                 if ($res) while($r = $res->fetch_assoc()): ?>
                                     <tr>
                                         <td><?php echo (int)$r['id']; ?></td>
-                                        <td><strong><?php echo htmlspecialchars($r['maqaa_qorannoo']); ?></strong></td>
+                                        <td><strong><?php echo htmlspecialchars($r['maqaa_qormaataa']); ?></strong></td>
                                         <td><?php echo htmlspecialchars($r['semisteera']); ?></td>
                                         <td><?php echo (int)($r['yeroo_daqiiqaa'] ?? 30); ?> min</td>
                                         <td><?php echo htmlspecialchars($r['guyyaa_jalqaba'] . ' → ' . $r['guyyaa_xumura']); ?></td>
@@ -1626,7 +1626,7 @@ if (isset($_POST['submit_settings'])) {
                     <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
 
                     <?php
-                    $oe_exam = (int)($_GET['qorannoo_id'] ?? 0);
+                    $oe_exam = (int)($_GET['qormaataa_id'] ?? 0);
                     $oe_sub  = (int)($_GET['subject_id'] ?? 0);
 
                     $exam_minutes = 30;
@@ -1830,7 +1830,7 @@ if (isset($_POST['submit_settings'])) {
                                 <p style="color:#166534;">Qabxiin kee galmaa'e (Recorded Score): <strong><?php echo htmlspecialchars($saved_score ?? '0'); ?></strong></p>
                             </div>
                         <?php else:
-                            $q_stmt = $conn->prepare("SELECT * FROM online_questions WHERE qorannoo_id = ? AND subject_id = ? ORDER BY id ASC");
+                            $q_stmt = $conn->prepare("SELECT * FROM online_questions WHERE qormaataa_id = ? AND subject_id = ? ORDER BY id ASC");
                             $q_stmt->bind_param("ii", $oe_exam, $oe_sub);
                             $q_stmt->execute();
                             $questions_list = $q_stmt->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -1850,7 +1850,7 @@ if (isset($_POST['submit_settings'])) {
                                     </div>
                                 <?php endif; ?>
 
-                                <form id="studentExamForm" action="?page=online_exam&qorannoo_id=<?php echo $oe_exam; ?>&subject_id=<?php echo $oe_sub; ?>" method="POST">
+                                <form id="studentExamForm" action="?page=online_exam&qormaataa_id=<?php echo $oe_exam; ?>&subject_id=<?php echo $oe_sub; ?>" method="POST">
                                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                                     <input type="hidden" name="qormaataa_id" value="<?php echo $oe_exam; ?>">
                                     <input type="hidden" name="subject_id" value="<?php echo $oe_sub; ?>">
@@ -2034,7 +2034,7 @@ if (isset($_POST['submit_settings'])) {
                         .no-print { display: none !important; }
                     }
                 </style>
-                <div class="card-banner no-print"><div class="card-banner-title"><i class="fa-solid fa-square-poll-vertical"></i> Kaardii Bu'aa Qorannoo (Report Card)</div></div>
+                <div class="card-banner no-print"><div class="card-banner-title"><i class="fa-solid fa-square-poll-vertical"></i> Kaardii Bu'aa Qormaataa (Report Card)</div></div>
                 <div class="card-body">
                     <?php
                     $filter_exam = (int)($_GET['qormaataa_id'] ?? 0);

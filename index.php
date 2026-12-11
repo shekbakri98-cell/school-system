@@ -1728,7 +1728,7 @@ if (isset($_POST['submit_settings'])) {
                     <?php endif; ?>
 
                     <?php if ($oe_exam > 0 && $oe_sub > 0):
-                        $doc_stmt = $conn->prepare("SELECT * FROM exam_files WHERE qorannoo_id = ? AND subject_id = ? ORDER BY id DESC");
+                        $doc_stmt = $conn->prepare("SELECT * FROM exam_files WHERE qormaataa_id = ? AND subject_id = ? ORDER BY id DESC");
                         $doc_stmt->bind_param("ii", $oe_exam, $oe_sub);
                         $doc_stmt->execute();
                         $doc_res = $doc_stmt->get_result();

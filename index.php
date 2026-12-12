@@ -772,13 +772,18 @@ $stmt->close();
                 </div>
 
             <?php elseif ($page == 'dashboard'):
-                $cnt_stu = $conn->query("SELECT COUNT(*) c FROM students")->fetch_assoc()['c'] ?? 0;
+                             $cnt_stu = $conn->query("SELECT COUNT(*) c FROM students")->fetch_assoc()['c'] ?? 0;
                 $cnt_tch = $conn->query("SELECT COUNT(*) c FROM teachers")->fetch_assoc()['c'] ?? 0;
                 $cnt_cls = $conn->query("SELECT COUNT(*) c FROM classes")->fetch_assoc()['c'] ?? 0;
                 $cnt_sec = $conn->query("SELECT COUNT(*) c FROM sections")->fetch_assoc()['c'] ?? 0;
                 $cnt_sub = $conn->query("SELECT COUNT(*) c FROM subjects")->fetch_assoc()['c'] ?? 0;
                 $today_dt = date('Y-m-d');
-                $cnt_att = $conn->query("SELECT COUNT(*) c FROM attendance WHERE att_date = '$today_dt' AND status = 'Present'")->fetch_assoc()['c'] ?? 0;
+                $col_att = $conn->query("SHOW COLUMNS FROM attendance LIKE 'att_date'");
+                if ($col_att && $col_att->num_rows === 0) {
+                    @$conn->query("ALTER TABLE attendance ADD COLUMN att_date DATE NULL");
+                }
+                $att_q = @$conn->query("SELECT COUNT(*) c FROM attendance WHERE att_date = '$today_dt' AND status = 'Present'");
+                $cnt_att = ($att_q && $row_a = $att_q->fetch_assoc()) ? $row_a['c'] : 0;
             ?>
                 <div class="card-banner">
                     <div class="card-banner-title"><i class="fa-solid fa-gauge-high"></i> Dashboard — <?php echo htmlspecialchars($school_name); ?></div>
@@ -1258,9 +1263,11 @@ $stmt->close();
                     </div>
                 </div>
 
-            <!-- ==================== ATTENDANCE ==================== -->
+                        <!-- ==================== ATTENDANCE ==================== -->
             <?php elseif ($page == 'attendance'):
+                @$conn->query("ALTER TABLE attendance ADD COLUMN att_date DATE NULL");
                 $sel_date = $_GET['att_date'] ?? date('Y-m-d');
+
                 $stu_res = $conn->query("SELECT s.id, s.student_id, s.first_name, s.last_name, c.class_name, a.status FROM students s LEFT JOIN classes c ON s.class_id = c.id LEFT JOIN attendance a ON a.student_id = s.id AND a.att_date = '" . $conn->real_escape_string($sel_date) . "' ORDER BY s.id ASC");
             ?>
                 <div class="card-banner">

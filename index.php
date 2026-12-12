@@ -19,6 +19,44 @@ if ($conn->connect_error) {
     die("Database connection failed: " . htmlspecialchars($conn->connect_error));
 }
 $conn->set_charset("utf8mb4");
+// Auto-ensure all required tables & columns exist safely (PHP 8 compatible)
+function ensure_col($conn, $table, $col, $def) {
+    $res = $conn->query("SHOW COLUMNS FROM `$table` LIKE '$col'");
+    if ($res && $res->num_rows === 0) {
+        $conn->query("ALTER TABLE `$table` ADD COLUMN `$col` $def");
+    }
+}
+
+$conn->query("CREATE TABLE IF NOT EXISTS voice_sms_logs (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    recipient_type VARCHAR(100),
+    channel VARCHAR(50),
+    message_text TEXT,
+    status VARCHAR(50) DEFAULT 'Sent',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+)");
+
+ensure_col($conn, 'classes', 'class_name', 'VARCHAR(100) NULL');
+ensure_col($conn, 'teachers', 'full_name', 'VARCHAR(150) NULL');
+ensure_col($conn, 'teachers', 'teacher_id', 'VARCHAR(50) NULL');
+ensure_col($conn, 'teachers', 'gender', 'VARCHAR(20) NULL');
+ensure_col($conn, 'teachers', 'subject', 'VARCHAR(100) NULL');
+ensure_col($conn, 'teachers', 'phone', 'VARCHAR(50) NULL');
+ensure_col($conn, 'teachers', 'address', 'VARCHAR(255) NULL');
+ensure_col($conn, 'subjects', 'subject_name', 'VARCHAR(150) NULL');
+ensure_col($conn, 'subjects', 'class_id', 'INT NULL');
+ensure_col($conn, 'subjects', 'teacher_id', 'INT NULL');
+ensure_col($conn, 'students', 'student_id', 'VARCHAR(50) NULL');
+ensure_col($conn, 'students', 'first_name', 'VARCHAR(100) NULL');
+ensure_col($conn, 'students', 'last_name', 'VARCHAR(100) NULL');
+ensure_col($conn, 'students', 'gender', 'VARCHAR(20) NULL');
+ensure_col($conn, 'students', 'class_id', 'INT NULL');
+ensure_col($conn, 'students', 'section_name', 'VARCHAR(50) NULL');
+ensure_col($conn, 'students', 'phone', 'VARCHAR(50) NULL');
+ensure_col($conn, 'students', 'address', 'VARCHAR(255) NULL');
+ensure_col($conn, 'attendance', 'student_id', 'INT NULL');
+ensure_col($conn, 'attendance', 'att_date', 'DATE NULL');
+ensure_col($conn, 'attendance', 'status', "VARCHAR(20) DEFAULT 'Present'");
 
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
@@ -1267,12 +1305,10 @@ $stmt->close();
                     </div>
                 </div>
 
-                        <!-- ==================== ATTENDANCE ==================== -->
+                                        <!-- ==================== ATTENDANCE ==================== -->
             <?php elseif ($page == 'attendance'):
-                @$conn->query("ALTER TABLE attendance ADD COLUMN att_date DATE NULL");
                 $sel_date = $_GET['att_date'] ?? date('Y-m-d');
-
-                $stu_res = $conn->query("SELECT s.id, s.student_id, s.first_name, s.last_name, c.class_name, a.status FROM students s LEFT JOIN classes c ON s.class_id = c.id LEFT JOIN attendance a ON a.student_id = s.id AND a.att_date = '" . $conn->real_escape_string($sel_date) . "' ORDER BY s.id ASC");
+                $stu_res = $conn->query("SELECT s.id, s.student_id, s.first_name, s.last_name, c.`$c_col` AS class_name, a.status FROM students s LEFT JOIN classes c ON s.class_id = c.id LEFT JOIN attendance a ON a.student_id = s.id AND a.att_date = '" . $conn->real_escape_string($sel_date) . "' ORDER BY s.id ASC");
             ?>
                 <div class="card-banner">
                     <div class="card-banner-title"><i class="fa-solid fa-clipboard-user"></i> Hirmaannaa Barattootaa (Attendance)</div>
@@ -1311,6 +1347,7 @@ $stmt->close();
                         <div class="form-actions"><button type="submit" name="save_attendance" class="btn-primary-save"><i class="fa-solid fa-floppy-disk"></i> Save Attendance</button></div>
                     </form>
                 </div>
+
 
             <!-- ==================== EXAMS ==================== -->
             <?php elseif ($page == 'exams'):
@@ -1373,12 +1410,24 @@ $stmt->close();
                     <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
                     <?php if(!empty($msg)): ?><div class="alert alert-danger"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
 
-                    <?php if (in_array($current_role, ['admin', 'teacher'])):
+                                                            <?php if (in_array($current_role, ['admin', 'teacher'])):
                         $cls_res = $conn->query("SELECT * FROM classes ORDER BY id ASC");
-                        $sub_res = $conn->query("SELECT DISTINCT subject_name FROM subjects ORDER BY subject_name ASC");
+                        
+                        // Auto-detect subject name column in 'subjects' table
+                        $sub_col = 'subject_name';
+                        $sc_chk = $conn->query("SHOW COLUMNS FROM subjects");
+                        if ($sc_chk) {
+                            $av_s = [];
+                            while ($r_s = $sc_chk->fetch_assoc()) $av_s[] = $r_s['Field'];
+                            foreach (['subject_name', 'maqaa_gosa_barnootaa', 'name', 'title'] as $cand) {
+                                if (in_array($cand, $av_s)) { $sub_col = $cand; break; }
+                            }
+                        }
+                        $sub_res = $conn->query("SELECT DISTINCT `$sub_col` AS subject_name FROM subjects WHERE `$sub_col` IS NOT NULL AND `$sub_col` != '' ORDER BY `$sub_col` ASC");
                         $sec_res = $conn->query("SELECT DISTINCT maqaa_kutaa FROM sections WHERE maqaa_kutaa != '' ORDER BY maqaa_kutaa ASC");
-                        $oe_res  = $conn->query("SELECT oe.*, c.class_name, (SELECT COUNT(*) FROM online_questions q WHERE q.exam_id = oe.id) AS q_count FROM online_exams oe LEFT JOIN classes c ON oe.class_id = c.id ORDER BY oe.id DESC");
+                        $oe_res  = $conn->query("SELECT oe.*, c.`$c_col` AS class_name, (SELECT COUNT(*) FROM online_questions q WHERE q.exam_id = oe.id) AS q_count FROM online_exams oe LEFT JOIN classes c ON oe.class_id = c.id ORDER BY oe.id DESC");
                     ?>
+
                         <h3 style="color:#0f2942; margin-bottom:10px;">1. Create New Online Exam</h3>
                         <form action="?page=online_exam" method="POST" style="background:#f8fafc; padding:16px; border:1px solid #cbd5e1; border-radius:8px; margin-bottom:22px;">
                             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">

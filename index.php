@@ -32,9 +32,9 @@ function verify_csrf() {
 }
 
 $role_permissions = [
-    'admin'   => ['dashboard', 'class', 'section', 'subject', 'student_form', 'student_list', 'teacher_form', 'teacher_list', 'attendance', 'exams', 'online_exam', 'mark_manage', 'result', 'promotion', 'voice_sms', 'users', 'settings'],
-    'teacher' => ['dashboard', 'student_list', 'attendance', 'exams', 'online_exam', 'mark_manage', 'result'],
-    'student' => ['dashboard', 'online_exam', 'result']
+    'admin'   => ['dashboard', 'school_profile', 'class', 'section', 'subject', 'student_form', 'student_list', 'teacher_form', 'teacher_list', 'attendance', 'exams', 'online_exam', 'mark_manage', 'result', 'promotion', 'voice_sms', 'users', 'settings'],
+    'teacher' => ['dashboard', 'school_profile', 'student_list', 'attendance', 'exams', 'online_exam', 'mark_manage', 'result'],
+    'student' => ['dashboard', 'school_profile', 'online_exam', 'result']
 ];
 
 function has_permission($page_name) {
@@ -102,13 +102,11 @@ $school_name   = "Boreda Secondary School";
 $academic_year = "2018 / 2026";
 $school_logo   = file_exists(__DIR__ . '/logo.png') ? 'logo.png' : '';
 
-// Auto-add logo_data column to settings if missing (stores Data URI so it persists on Render)
 $col_chk = $conn->query("SHOW COLUMNS FROM settings LIKE 'logo_data'");
 if ($col_chk && $col_chk->num_rows === 0) {
     @$conn->query("ALTER TABLE settings ADD COLUMN logo_data LONGTEXT NULL");
 }
 
-// Auto-add fan_number, maqaa_wabii, and bilbila_wabii to students table if missing
 $student_extra_cols = [
     'fan_number'    => 'VARCHAR(32) NULL',
     'maqaa_wabii'   => 'VARCHAR(150) NULL',
@@ -138,7 +136,7 @@ if (!isset($_SESSION['user_id'])):
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - <?php echo htmlspecialchars($school_name); ?></title>
-   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css">
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, sans-serif; }
         body { background: linear-gradient(135deg, #07192c 0%, #0d2b4b 100%); min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
@@ -191,599 +189,471 @@ $success_msg = "";
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
 
-    // CLASS
-    if (isset($_POST['submit_class'])) {
+    // SCHOOL PROFILE (with Principal Name & Base64 Logo stored safely in DB)
+    $conn->query("CREATE TABLE IF NOT EXISTS school_profile_info (
+        id INT PRIMARY KEY DEFAULT 1,
+        school_name VARCHAR(150) DEFAULT 'Barodaa Secondary School',
+        principal_name VARCHAR(150) DEFAULT '',
+        school_logo LONGTEXT NULL,
+        region VARCHAR(100) DEFAULT 'Oromiyaa',
+        zone_woreda VARCHAR(150) DEFAULT 'Harargee Bahaa / Gooroo Guutuu',
+        kebele_town VARCHAR(100) DEFAULT 'Barodaa',
+        est_year VARCHAR(50) DEFAULT '2003 A.L.I',
+        school_type VARCHAR(100) DEFAULT 'Kan Mootummaa (Public)',
+        medium VARCHAR(100) DEFAULT 'Afaan Oromoo fi Ingiliffa',
+        grade_level VARCHAR(100) DEFAULT 'Kutaa 9ffaa - 12ffaa',
+        phone VARCHAR(50) DEFAULT '',
+        school_code VARCHAR(50) DEFAULT '',
+        classrooms_info VARCHAR(100) DEFAULT '',
+        library_info VARCHAR(100) DEFAULT '',
+        lab_info VARCHAR(100) DEFAULT '',
+        ict_info VARCHAR(100) DEFAULT '',
+        office_info VARCHAR(100) DEFAULT '',
+        water_info VARCHAR(100) DEFAULT '',
+        toilet_info VARCHAR(100) DEFAULT '',
+        electric_info VARCHAR(100) DEFAULT '',
+        sport_info VARCHAR(100) DEFAULT '',
+        fence_info VARCHAR(100) DEFAULT ''
+    )");
+    @$conn->query("ALTER TABLE school_profile_info ADD COLUMN school_name VARCHAR(150) DEFAULT 'Barodaa Secondary School'");
+    @$conn->query("ALTER TABLE school_profile_info ADD COLUMN principal_name VARCHAR(150) DEFAULT ''");
+    @$conn->query("ALTER TABLE school_profile_info ADD COLUMN school_logo LONGTEXT NULL");
+    $conn->query("INSERT IGNORE INTO school_profile_info (id) VALUES (1)");
+
+    if (isset($_POST['save_school_profile'])) {
         require_role(['admin']);
-        $maqaa = trim($_POST['maqaa_daree'] ?? '');
-        if ($maqaa !== '') {
-            $stmt = $conn->prepare("INSERT INTO classes (maqaa_daree) VALUES (?)");
-            $stmt->bind_param("s", $maqaa);
-            try { $stmt->execute(); $success_msg = "Daree (Class) galmaa'eera!"; }
-            catch (mysqli_sql_exception $e) { $msg = ($e->getCode() == 1062) ? "Class already exists." : $e->getMessage(); }
+        $logo_data = $_POST['existing_logo'] ?? '';
+        if (isset($_FILES['school_logo']) && $_FILES['school_logo']['error'] === UPLOAD_ERR_OK) {
+$tmp_path = $_FILES['school_logo']['tmp_name'];
+$mime = mime_content_type($tmp_path);
+if (in_array($mime, ['image/png', 'image/jpeg', 'image/webp', 'image/gif']) && $_FILES['school_logo']['size'] <= 2 * 1024 * 1024) {
+$logo_data = 'data:' . $mime . ';base64,' . base64_encode(file_get_contents($tmp_path));
+} else {
+$msg = "Logo must be PNG, JPG, or WEBP under 2MB.";
+}
+}
+if (empty($msg)) {
+$stmt = $conn->prepare("UPDATE school_profile_info SET
+school_name=?, principal_name=?, school_logo=?,
+region=?, zone_woreda=?, kebele_town=?, est_year=?, school_type=?, medium=?, grade_level=?, phone=?, school_code=?,
+classrooms_info=?, library_info=?, lab_info=?, ict_info=?, office_info=?, water_info=?, toilet_info=?, electric_info=?, sport_info=?, fence_info=?
+WHERE id = 1");
+$stmt->bind_param("ssssssssssssssssssssss",
+$_POST['school_name'], $_POST['principal_name'], $logo_data,
+$_POST['region'], $_POST['zone_woreda'], $_POST['kebele_town'], $_POST['est_year'], $_POST['school_type'],
+$_POST['medium'], $_POST['grade_level'], $_POST['phone'], $_POST['school_code'],
+$_POST['classrooms_info'], $_POST['library_info'], $_POST['lab_info'], $_POST['ict_info'], $_POST['office_info'],
+$_POST['water_info'], $_POST['toilet_info'], $_POST['electric_info'], $_POST['sport_info'], $_POST['fence_info']
+);
+if ($stmt->execute()) $success_msg = "Odeeffannoon School Profile, Daarektaraa fi Logoon ol-kaa'ameera!";
+$stmt->close();
+}
+}    if (isset($_POST['save_class'])) {
+        require_role(['admin']);
+        $c_name = trim($_POST['class_name'] ?? '');
+        if ($c_name !== '') {
+            $stmt = $conn->prepare("INSERT INTO classes (class_name) VALUES (?)");
+            $stmt->bind_param("s", $c_name);
+            if ($stmt->execute()) $success_msg = "Class saved successfully!";
+            else $msg = "Error: " . htmlspecialchars($stmt->error);
             $stmt->close();
         }
     }
     if (isset($_POST['delete_class_id'])) {
         require_role(['admin']);
-        $del_cid = (int)$_POST['delete_class_id'];
-        $stmt = $conn->prepare("DELETE FROM classes WHERE id = ?");
-        $stmt->bind_param("i", $del_cid);
-        try { $stmt->execute(); $success_msg = "Class deleted."; }
-        catch (mysqli_sql_exception $e) { $msg = "Cannot delete class: sections or subjects are still linked to it."; }
-        $stmt->close();
+        $id = (int)$_POST['delete_class_id'];
+        $conn->query("DELETE FROM classes WHERE id = $id");
+        $success_msg = "Class deleted successfully.";
     }
 
-    // SECTION
-    if (isset($_POST['submit_section'])) {
+    if (isset($_POST['save_section'])) {
         require_role(['admin']);
-        $daree_id = (int)($_POST['daree_id'] ?? 0);
-        $maqaa_kutaa = trim($_POST['maqaa_kutaa'] ?? '');
-        $baayina = (int)($_POST['baayina_barataa'] ?? 0);
-        if ($daree_id > 0 && $maqaa_kutaa !== '') {
+        $c_id   = (int)$_POST['class_id'];
+        $s_name = trim($_POST['section_name'] ?? '');
+        $cap    = (int)($_POST['capacity'] ?? 40);
+        if ($c_id > 0 && $s_name !== '') {
             $stmt = $conn->prepare("INSERT INTO sections (daree_id, maqaa_kutaa, baayina_barataa) VALUES (?, ?, ?)");
-            $stmt->bind_param("isi", $daree_id, $maqaa_kutaa, $baayina);
-            try { $stmt->execute(); $success_msg = "Kutaa (Section) galmaa'eera!"; }
-            catch (mysqli_sql_exception $e) { $msg = $e->getMessage(); }
+            $stmt->bind_param("isi", $c_id, $s_name, $cap);
+            if ($stmt->execute()) $success_msg = "Section saved successfully!";
+            else $msg = "Error: " . htmlspecialchars($stmt->error);
             $stmt->close();
         }
     }
     if (isset($_POST['delete_section_id'])) {
         require_role(['admin']);
         $id = (int)$_POST['delete_section_id'];
-        $stmt = $conn->prepare("DELETE FROM sections WHERE id = ?");
-        $stmt->bind_param("i", $id);
-        $stmt->execute();
-        $stmt->close();
-        $success_msg = "Section deleted.";
+        $conn->query("DELETE FROM sections WHERE id = $id");
+        $success_msg = "Section deleted successfully.";
     }
 
-    // SUBJECT
-    if (isset($_POST['submit_subject'])) {
+    if (isset($_POST['save_subject'])) {
         require_role(['admin']);
-        $daree_id = (int)($_POST['daree_id'] ?? 0);
-        $maqaa_gosa = trim($_POST['maqaa_gosa_barnootaa'] ?? '');
-        $barsiisaa_id = !empty($_POST['barsiisaa_id']) ? (int)$_POST['barsiisaa_id'] : null;
-        if ($daree_id > 0 && $maqaa_gosa !== '') {
-            $stmt = $conn->prepare("INSERT INTO subjects (daree_id, maqaa_gosa_barnootaa, barsiisaa_id) VALUES (?, ?, ?)");
-            $stmt->bind_param("isi", $daree_id, $maqaa_gosa, $barsiisaa_id);
-            try { $stmt->execute(); $success_msg = "Gosa barnootaa galmaa'eera!"; }
-            catch (mysqli_sql_exception $e) { $msg = $e->getMessage(); }
+        $c_id   = (int)$_POST['class_id'];
+        $sub_nm = trim($_POST['subject_name'] ?? '');
+        $t_id   = !empty($_POST['teacher_id']) ? (int)$_POST['teacher_id'] : null;
+        if ($c_id > 0 && $sub_nm !== '') {
+            $stmt = $conn->prepare("INSERT INTO subjects (class_id, subject_name, teacher_id) VALUES (?, ?, ?)");
+            $stmt->bind_param("isi", $c_id, $sub_nm, $t_id);
+            if ($stmt->execute()) $success_msg = "Subject saved successfully!";
+            else $msg = "Error: " . htmlspecialchars($stmt->error);
             $stmt->close();
         }
     }
     if (isset($_POST['delete_subject_id'])) {
         require_role(['admin']);
         $id = (int)$_POST['delete_subject_id'];
-        $stmt = $conn->prepare("DELETE FROM subjects WHERE id = ?");
-        $stmt->bind_param("i", $id);
-        $stmt->execute();
-        $stmt->close();
-        $success_msg = "Subject deleted.";
+        $conn->query("DELETE FROM subjects WHERE id = $id");
+        $success_msg = "Subject deleted successfully.";
     }
 
-        // STUDENT
-    if (isset($_POST['submit_student'])) {
+    if (isset($_POST['save_student'])) {
         require_role(['admin']);
-        $fan_number = trim($_POST['fan_number'] ?? '');
+        $c_id     = !empty($_POST['class_id']) ? (int)$_POST['class_id'] : null;
+        $sec      = $_POST['stream'] ?? '';
+        $sid      = trim($_POST['student_id'] ?? '');
+        $fname    = trim($_POST['first_name'] ?? '');
+        $lname    = trim($_POST['last_name'] ?? '');
+        $gender   = $_POST['gender'] ?? 'Male';
+        $fan_num  = trim($_POST['fan_number'] ?? '');
+        $addr     = trim($_POST['address'] ?? '');
+        $g_name   = trim($_POST['maqaa_wabii'] ?? '');
+        $g_phone  = trim($_POST['bilbila_wabii'] ?? '');
+        $reg_date = date('Y-m-d');
 
-        if ($fan_number !== '' && !preg_match('/^\d{16}$/', $fan_number)) {
-            $msg = "Lakkoofsi FAN dijiitii 16 ta'uu qaba (FAN Number must be 16 digits).";
+        if ($fan_num !== '' && !preg_match('/^\d{16}$/', $fan_num)) {
+            $msg = "Error: FAN Number must be exactly 16 digits.";
         } else {
-            $st_cols = [];
-            $col_res = $conn->query("SHOW COLUMNS FROM students");
-            if ($col_res) while ($c = $col_res->fetch_assoc()) $st_cols[] = $c['Field'];
-
-            $first_name    = trim($_POST['first_name'] ?? '');
-            $last_name     = trim($_POST['last_name'] ?? '');
-            $combined_name = trim($first_name . ' ' . $last_name);
-            if ($combined_name === '') {
-                $combined_name = trim($_POST['maqaa_barataa'] ?? '');
-            }
-
-            $map = [
-                'id_nambarii'   => trim($_POST['id_nambarii'] ?? ''),
-                'maqaa_barataa' => $combined_name,
-                'full_name'     => $combined_name,
-                'saala'         => trim($_POST['saala'] ?? ''),
-                'daree_id'      => (int)($_POST['daree_id'] ?? 0),
-                'class_id'      => (int)($_POST['daree_id'] ?? 0),
-                'kutaa_id'      => (int)($_POST['kutaa_id'] ?? 0),
-                'section_id'    => (int)($_POST['kutaa_id'] ?? 0),
-                'bilbila'       => trim($_POST['bilbila'] ?? ''),
-                'phone'         => trim($_POST['bilbila'] ?? ''),
-                'teessoo'       => trim($_POST['teessoo'] ?? ''),
-                'fan_number'    => $fan_number,
-                'maqaa_wabii'   => trim($_POST['maqaa_wabii'] ?? ''),
-                'bilbila_wabii' => trim($_POST['bilbila_wabii'] ?? '')
-            ];
-
-            $fields = []; $placeholders = []; $types = ''; $values = [];
-            foreach ($map as $col => $val) {
-                if (in_array($col, $st_cols)) {
-                    $fields[] = "`$col`";
-                    $placeholders[] = '?';
-                    $types .= is_int($val) ? 'i' : 's';
-                    $values[] = $val;
-                }
-            }
-            if (!empty($fields)) {
-                $sql = "INSERT INTO students (" . implode(', ', $fields) . ") VALUES (" . implode(', ', $placeholders) . ")";
-                $stmt = $conn->prepare($sql);
-                $stmt->bind_param($types, ...$values);
-                try { $stmt->execute(); $success_msg = "Barataan (Student) galmaa'eera!"; }
-                catch (mysqli_sql_exception $e) { $msg = ($e->getCode() == 1062) ? "Student ID or FAN Number already exists." : $e->getMessage(); }
-                $stmt->close();
-            }
+            if ($sid === '') $sid = 'STU-' . rand(1000, 9999);
+            $stmt = $conn->prepare("INSERT INTO students (student_id, first_name, last_name, gender, class_id, section_name, phone, address, reg_date, fan_number, maqaa_wabii, bilbila_wabii) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt->bind_param("ssssisssssss", $sid, $fname, $lname, $gender, $c_id, $sec, $g_phone, $addr, $reg_date, $fan_num, $g_name, $g_phone);
+            if ($stmt->execute()) $success_msg = "Student registered successfully! (ID: " . htmlspecialchars($sid) . ")";
+            else $msg = "Error: " . htmlspecialchars($stmt->error);
+            $stmt->close();
         }
     }
-
     if (isset($_POST['delete_student_id'])) {
         require_role(['admin']);
-        $del_id = (int)$_POST['delete_student_id'];
-        $stmt = $conn->prepare("DELETE FROM students WHERE id = ?");
-        $stmt->bind_param("i", $del_id);
-        $stmt->execute();
-        $stmt->close();
-        $success_msg = "Student deleted.";
+        $id = (int)$_POST['delete_student_id'];
+        $conn->query("DELETE FROM students WHERE id = $id");
+        $success_msg = "Student record deleted.";
     }
 
-    // TEACHER
-    if (isset($_POST['submit_teacher'])) {
+    if (isset($_POST['save_teacher'])) {
         require_role(['admin']);
-        $id_nambarii     = trim($_POST['id_nambarii'] ?? '');
-        $maqaa_barsiisaa = trim($_POST['maqaa_barsiisaa'] ?? '');
-        $saala           = trim($_POST['saala'] ?? '');
-        $gosa_barnootaa  = trim($_POST['gosa_barnootaa'] ?? '');
-        $bilbila         = trim($_POST['bilbila'] ?? '');
-        $teessoo         = trim($_POST['teessoo'] ?? '');
-        $stmt = $conn->prepare("INSERT INTO teachers (id_nambarii, maqaa_barsiisaa, saala, gosa_barnootaa, bilbila, teessoo) VALUES (?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("ssssss", $id_nambarii, $maqaa_barsiisaa, $saala, $gosa_barnootaa, $bilbila, $teessoo);
-        try { $stmt->execute(); $success_msg = "Barsiisaa (Teacher) galmaa'eera!"; }
-        catch (mysqli_sql_exception $e) { $msg = ($e->getCode() == 1062) ? "Teacher ID already exists." : $e->getMessage(); }
+        $tid    = trim($_POST['teacher_id'] ?? '');
+        $name   = trim($_POST['full_name'] ?? '');
+        $gender = $_POST['gender'] ?? 'Male';
+        $subj   = trim($_POST['subject'] ?? '');
+        $phone  = trim($_POST['phone'] ?? '');
+        $addr   = trim($_POST['address'] ?? '');
+        $stmt   = $conn->prepare("INSERT INTO teachers (teacher_id, full_name, gender, subject, phone, address) VALUES (?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("ssssss", $tid, $name, $gender, $subj, $phone, $addr);
+        if ($stmt->execute()) $success_msg = "Teacher saved successfully!";
+        else $msg = "Error: " . htmlspecialchars($stmt->error);
         $stmt->close();
     }
     if (isset($_POST['delete_teacher_id'])) {
         require_role(['admin']);
         $id = (int)$_POST['delete_teacher_id'];
-        $stmt = $conn->prepare("DELETE FROM teachers WHERE id = ?");
-        $stmt->bind_param("i", $id);
-        $stmt->execute();
-        $stmt->close();
-        $success_msg = "Teacher deleted.";
+        $conn->query("DELETE FROM teachers WHERE id = $id");
+        $success_msg = "Teacher record deleted.";
     }
 
-    // ATTENDANCE
-    if (isset($_POST['submit_attendance'])) {
+    if (isset($_POST['save_attendance'])) {
         require_role(['admin', 'teacher']);
-        $guyyaa        = $_POST['guyyaa'] ?? date('Y-m-d');
-        $galmeessaa_id = (int)($_SESSION['user_id'] ?? 0);
-        $statuses      = $_POST['status'] ?? [];
-        $del_stmt = $conn->prepare("DELETE FROM attendance WHERE barataa_id = ? AND guyyaa = ?");
-        $ins_stmt = $conn->prepare("INSERT INTO attendance (barataa_id, haala_hirmaannaa, guyyaa, galmeessaa_id) VALUES (?, ?, ?, ?)");
-        foreach ($statuses as $barataa_id => $haala) {
-            $b_id = (int)$barataa_id;
-            if (!in_array($haala, ['Argame', 'Hafe', 'Eeyyamame'])) continue;
-            $del_stmt->bind_param("is", $b_id, $guyyaa);
-            $del_stmt->execute();
-            $ins_stmt->bind_param("issi", $b_id, $haala, $guyyaa, $galmeessaa_id);
-            $ins_stmt->execute();
+        $att_date = $_POST['att_date'] ?? date('Y-m-d');
+        $statuses = $_POST['status'] ?? [];
+        $stmt = $conn->prepare("INSERT INTO attendance (student_id, att_date, status) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE status = VALUES(status)");
+        foreach ($statuses as $stu_db_id => $st) {
+            $sid_int = (int)$stu_db_id;
+            $stmt->bind_param("iss", $sid_int, $att_date, $st);
+            $stmt->execute();
         }
-        $del_stmt->close();
-        $ins_stmt->close();
-        $success_msg = "Hirmaannaan guyyaa " . htmlspecialchars($guyyaa) . " galmaa'eera!";
+        $stmt->close();
+        $success_msg = "Attendance saved for " . htmlspecialchars($att_date) . "!";
     }
 
-    // EXAMS
-    if (isset($_POST['submit_exam'])) {
+    if (isset($_POST['save_exam'])) {
         require_role(['admin', 'teacher']);
-        $maqaa_qormaataa = trim($_POST['maqaa_qormaataa'] ?? '');
-        $semisteera     = trim($_POST['semisteera'] ?? '');
-        $bara_barnootaa = trim($_POST['bara_barnootaa'] ?? '');
-        $guyyaa_jalqaba = $_POST['guyyaa_jalqaba'] ?? '';
-        $guyyaa_xumura  = $_POST['guyyaa_xumura'] ?? '';
-        $yeroo_daqiiqaa = max(1, (int)($_POST['yeroo_daqiiqaa'] ?? 30));
-        $stmt = $conn->prepare("INSERT INTO exams (maqaa_qormaataa, semisteera, bara_barnootaa, guyyaa_jalqaba, guyyaa_xumura, yeroo_daqiiqaa) VALUES (?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("sssssi", $maqaa_qormaataa, $semisteera, $bara_barnootaa, $guyyaa_jalqaba, $guyyaa_xumura, $yeroo_daqiiqaa);
-        $stmt->execute() ? $success_msg = "Qormaanni (Exam) galmaa'eera!" : $msg = $stmt->error;
+        $ename = trim($_POST['exam_name'] ?? '');
+        $term  = trim($_POST['term'] ?? '');
+        $ayear = trim($_POST['academic_year'] ?? '');
+        $sdate = $_POST['start_date'] ?? date('Y-m-d');
+        $edate = $_POST['end_date'] ?? date('Y-m-d');
+        $dur   = (int)($_POST['duration_mins'] ?? 60);
+        $stmt  = $conn->prepare("INSERT INTO exams (exam_name, term, academic_year, start_date, end_date, duration_mins) VALUES (?, ?, ?, ?, ?, ?)");
+        $stmt->bind_param("sssssi", $ename, $term, $ayear, $sdate, $edate, $dur);
+        if ($stmt->execute()) $success_msg = "Exam schedule created!";
+        else $msg = "Error: " . htmlspecialchars($stmt->error);
         $stmt->close();
     }
     if (isset($_POST['delete_exam_id'])) {
-        require_role(['admin']);
+        require_role(['admin', 'teacher']);
         $id = (int)$_POST['delete_exam_id'];
-        $stmt = $conn->prepare("DELETE FROM exams WHERE id = ?");
-        $stmt->bind_param("i", $id);
-        $stmt->execute();
-        $stmt->close();
+        $conn->query("DELETE FROM exams WHERE id = $id");
         $success_msg = "Exam deleted.";
     }
+    $conn->query("CREATE TABLE IF NOT EXISTS online_exams (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        title VARCHAR(200) NOT NULL,
+        subject_name VARCHAR(100) NOT NULL,
+        class_id INT NOT NULL,
+        section_name VARCHAR(50) DEFAULT '',
+        duration_mins INT DEFAULT 30,
+        status VARCHAR(20) DEFAULT 'Draft',
+        created_by INT DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )");
+    $conn->query("CREATE TABLE IF NOT EXISTS online_questions (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        exam_id INT NOT NULL,
+        question_text TEXT NOT NULL,
+        option_a VARCHAR(255) NOT NULL,
+        option_b VARCHAR(255) NOT NULL,
+        option_c VARCHAR(255) NOT NULL,
+        option_d VARCHAR(255) NOT NULL,
+        correct_option CHAR(1) NOT NULL,
+        points INT DEFAULT 1
+    )");
+    $conn->query("CREATE TABLE IF NOT EXISTS online_exam_results (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        exam_id INT NOT NULL,
+        student_id INT NOT NULL,
+        score INT DEFAULT 0,
+        total_points INT DEFAULT 0,
+        submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_exam_stu (exam_id, student_id)
+    )");
 
-    // ONLINE EXAM: ADD SINGLE QUESTION
-    if (isset($_POST['submit_online_question'])) {
+    if (isset($_POST['create_online_exam'])) {
         require_role(['admin', 'teacher']);
-        $qormaataa_id = (int)($_POST['qormaataa_id'] ?? 0);
-        $subject_id  = (int)($_POST['subject_id'] ?? 0);
-        $gaaffii     = trim($_POST['gaaffii'] ?? '');
-        $fa = trim($_POST['filannoo_a'] ?? ''); $fb = trim($_POST['filannoo_b'] ?? '');
-        $fc = trim($_POST['filannoo_c'] ?? ''); $fd = trim($_POST['filannoo_d'] ?? '');
-        $ans = $_POST['deebii_sirrii'] ?? 'A';
-        $pts = (float)($_POST['qabxii_gaaffii'] ?? 1.0);
-        $stmt = $conn->prepare("INSERT INTO online_questions (qormaataa_id, subject_id, gaaffii, filannoo_a, filannoo_b, filannoo_c, filannoo_d, deebii_sirrii, qabxii_gaaffii) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("iissssssd", $qormaataa_id, $subject_id, $gaaffii, $fa, $fb, $fc, $fd, $ans, $pts);
-        $stmt->execute() ? $success_msg = "Gaaffiin dabalamera!" : $msg = $stmt->error;
+        $title = trim($_POST['title'] ?? '');
+        $sub   = trim($_POST['subject_name'] ?? '');
+        $cid   = (int)($_POST['class_id'] ?? 0);
+        $sec   = trim($_POST['section_name'] ?? '');
+        $dur   = (int)($_POST['duration_mins'] ?? 30);
+        $uid   = (int)$_SESSION['user_id'];
+        if ($title !== '' && $sub !== '' && $cid > 0) {
+            $stmt = $conn->prepare("INSERT INTO online_exams (title, subject_name, class_id, section_name, duration_mins, status, created_by) VALUES (?, ?, ?, ?, ?, 'Draft', ?)");
+            $stmt->bind_param("ssisii", $title, $sub, $cid, $sec, $dur, $uid);
+            if ($stmt->execute()) $success_msg = "Online exam created! Now add questions below.";
+            else $msg = "Error: " . htmlspecialchars($stmt->error);
+            $stmt->close();
+        }
+    }
+
+    if (isset($_POST['add_online_question'])) {
+        require_role(['admin', 'teacher']);
+        $eid  = (int)$_POST['exam_id'];
+        $qtxt = trim($_POST['question_text'] ?? '');
+        $oa   = trim($_POST['option_a'] ?? '');
+        $ob   = trim($_POST['option_b'] ?? '');
+        $oc   = trim($_POST['option_c'] ?? '');
+        $od   = trim($_POST['option_d'] ?? '');
+        $corr = strtoupper(trim($_POST['correct_option'] ?? 'A'));
+        $pts  = max(1, (int)($_POST['points'] ?? 1));
+        if ($eid > 0 && $qtxt !== '' && in_array($corr, ['A', 'B', 'C', 'D'])) {
+            $stmt = $conn->prepare("INSERT INTO online_questions (exam_id, question_text, option_a, option_b, option_c, option_d, correct_option, points) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt->bind_param("issssssi", $eid, $qtxt, $oa, $ob, $oc, $od, $corr, $pts);
+            if ($stmt->execute()) $success_msg = "Question added to exam!";
+            else $msg = "Error: " . htmlspecialchars($stmt->error);
+            $stmt->close();
+        }
+    }
+
+    if (isset($_POST['import_online_csv']) && isset($_FILES['csv_file'])) {
+        require_role(['admin', 'teacher']);
+        $eid = (int)$_POST['exam_id'];
+        if ($_FILES['csv_file']['error'] === UPLOAD_ERR_OK && $eid > 0) {
+            $fh = fopen($_FILES['csv_file']['tmp_name'], 'r');
+            $row_idx = 0; $added = 0;
+            $stmt = $conn->prepare("INSERT INTO online_questions (exam_id, question_text, option_a, option_b, option_c, option_d, correct_option, points) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+            while (($data = fgetcsv($fh)) !== false) {
+                $row_idx++;
+                if ($row_idx === 1 && stripos($data[0] ?? '', 'question') !== false) continue;
+                if (count($data) < 6) continue;
+                $qtxt = trim($data[0]);
+                $oa = trim($data[1]); $ob = trim($data[2]); $oc = trim($data[3]); $od = trim($data[4]);
+                $corr = strtoupper(trim($data[5]));
+                $pts = max(1, (int)($data[6] ?? 1));
+                if ($qtxt !== '' && in_array($corr, ['A', 'B', 'C', 'D'])) {
+                    $stmt->bind_param("issssssi", $eid, $qtxt, $oa, $ob, $oc, $od, $corr, $pts);
+                    if ($stmt->execute()) $added++;
+                }
+            }
+            fclose($fh);
+            $stmt->close();
+            $success_msg = "Imported $added questions from CSV!";
+        }
+    }
+
+    if (isset($_POST['toggle_online_exam_status'])) {
+        require_role(['admin', 'teacher']);
+        $eid = (int)$_POST['exam_id'];
+        $new_st = ($_POST['new_status'] === 'Published') ? 'Published' : 'Draft';
+        $stmt = $conn->prepare("UPDATE online_exams SET status = ? WHERE id = ?");
+        $stmt->bind_param("si", $new_st, $eid);
+        $stmt->execute();
+        $stmt->close();
+        $success_msg = "Exam status updated to $new_st.";
+    }
+
+    if (isset($_POST['delete_online_exam_id'])) {
+        require_role(['admin', 'teacher']);
+        $eid = (int)$_POST['delete_online_exam_id'];
+        $conn->query("DELETE FROM online_questions WHERE exam_id = $eid");
+        $conn->query("DELETE FROM online_exam_results WHERE exam_id = $eid");
+        $conn->query("DELETE FROM online_exams WHERE id = $eid");
+        $success_msg = "Online exam deleted.";
+    }
+
+    if (isset($_POST['submit_online_exam'])) {
+        require_role(['student']);
+        $eid = (int)$_POST['exam_id'];
+        $stu_id = (int)($_SESSION['linked_id'] ?? 0);
+        if ($stu_id <= 0) {
+            $u_row = $conn->query("SELECT id FROM students WHERE student_id = '" . $conn->real_escape_string($_SESSION['username']) . "'")->fetch_assoc();
+            $stu_id = (int)($u_row['id'] ?? $_SESSION['user_id']);
+        }
+        $ans = $_POST['ans'] ?? [];
+        $q_res = $conn->query("SELECT id, correct_option, points FROM online_questions WHERE exam_id = $eid");
+        $score = 0; $total_pts = 0;
+        if ($q_res) {
+            while ($q = $q_res->fetch_assoc()) {
+                $total_pts += (int)$q['points'];
+                $chosen = strtoupper(trim($ans[$q['id']] ?? ''));
+                if ($chosen !== '' && $chosen === strtoupper($q['correct_option'])) {
+                    $score += (int)$q['points'];
+                }
+            }
+        }
+        $stmt = $conn->prepare("INSERT IGNORE INTO online_exam_results (exam_id, student_id, score, total_points) VALUES (?, ?, ?, ?)");
+        $stmt->bind_param("iiii", $eid, $stu_id, $score, $total_pts);
+        if ($stmt->execute()) {
+            $success_msg = "Exam submitted! Your score: $score / $total_pts";
+        }
         $stmt->close();
     }
 
-    // ONLINE EXAM: CSV BULK UPLOAD
-    if (isset($_POST['upload_exam_csv']) && isset($_FILES['exam_csv'])) {
+    if (isset($_POST['save_marks'])) {
         require_role(['admin', 'teacher']);
-        $qormaataa_id = (int)($_POST['qormaataa_id'] ?? 0);
-        $subject_id  = (int)($_POST['subject_id'] ?? 0);
-        if ($_FILES['exam_csv']['error'] === UPLOAD_ERR_OK && $qormaataa_id > 0 && $subject_id > 0) {
-            $handle = fopen($_FILES['exam_csv']['tmp_name'], "r");
-            $stmt = $conn->prepare("INSERT INTO online_questions (qormaataa_id, subject_id, gaaffii, filannoo_a, filannoo_b, filannoo_c, filannoo_d, deebii_sirrii, qabxii_gaaffii) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            $count = 0; $row_num = 0;
-            while (($data = fgetcsv($handle, 2000, ",")) !== FALSE) {
-                $row_num++;
-                if ($row_num === 1 && strtolower(trim($data[0])) === 'question') continue;
-                if (count($data) < 6) continue;
-                $ans = strtoupper(trim($data[5]));
-                if (!in_array($ans, ['A', 'B', 'C', 'D'])) continue;
-                $pts = (isset($data[6]) && is_numeric(trim($data[6]))) ? (float)trim($data[6]) : 1.0;
-                $q_txt = trim($data[0]); $oa = trim($data[1]); $ob = trim($data[2]); $oc = trim($data[3]); $od = trim($data[4]);
-                $stmt->bind_param("iissssssd", $qormaataa_id, $subject_id, $q_txt, $oa, $ob, $oc, $od, $ans, $pts);
-                if ($stmt->execute()) $count++;
-            }
-            fclose($handle);
-            $stmt->close();
-            $success_msg = "$count gaaffiiwwan CSV irraa fe'amaniiru!";
-        } else {
-            $msg = "Please select a valid CSV file.";
+        $exam_id    = (int)$_POST['exam_id'];
+        $subject_id = (int)$_POST['subject_id'];
+        $marks_arr  = $_POST['marks'] ?? [];
+        $stmt = $conn->prepare("INSERT INTO marks (student_id, exam_id, subject_id, mark_obtained) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE mark_obtained = VALUES(mark_obtained)");
+        foreach ($marks_arr as $stu_id => $val) {
+            if ($val === '') continue;
+            $sid_int = (int)$stu_id;
+            $m_val   = (float)$val;
+            $stmt->bind_param("iiid", $sid_int, $exam_id, $subject_id, $m_val);
+            $stmt->execute();
+        }
+        $stmt->close();
+        $success_msg = "Student marks recorded successfully!";
+    }
+
+    if (isset($_POST['promote_students'])) {
+        require_role(['admin']);
+        $to_class = (int)$_POST['to_class_id'];
+        $selected = $_POST['promote_ids'] ?? [];
+        if ($to_class > 0 && !empty($selected)) {
+            $ids_clean = implode(',', array_map('intval', $selected));
+            $conn->query("UPDATE students SET class_id = $to_class WHERE id IN ($ids_clean)");
+            $success_msg = count($selected) . " student(s) promoted successfully!";
         }
     }
 
-    // ONLINE EXAM: PDF / WORD UPLOAD
-    if (isset($_POST['upload_exam_doc']) && isset($_FILES['exam_doc'])) {
-        require_role(['admin', 'teacher']);
-        $qormaataa_id = (int)($_POST['qormaataa_id'] ?? 0);
-        $subject_id  = (int)($_POST['subject_id'] ?? 0);
-        $file_title  = trim($_POST['file_title'] ?? 'Exam Paper');
-        $uploader_id = (int)($_SESSION['user_id'] ?? 0);
-        if ($_FILES['exam_doc']['error'] === UPLOAD_ERR_OK && $qormaataa_id > 0 && $subject_id > 0) {
-            $ext = strtolower(pathinfo($_FILES['exam_doc']['name'], PATHINFO_EXTENSION));
-            if (in_array($ext, ['pdf', 'doc', 'docx'])) {
-                $dir = __DIR__ . '/uploads/exams/';
-                if (!is_dir($dir)) mkdir($dir, 0755, true);
-                $safe = 'exam_' . $qormaataa_id . '_' . $subject_id . '_' . time() . '.' . $ext;
-                if (move_uploaded_file($_FILES['exam_doc']['tmp_name'], $dir . $safe)) {
-                    $db_path = 'uploads/exams/' . $safe;
-                    $stmt = $conn->prepare("INSERT INTO exam_files (qormaataa_id, subject_id, uploader_id, file_title, file_path) VALUES (?, ?, ?, ?, ?)");
-                    $stmt->bind_param("iiiss", $qormaataa_id, $subject_id, $uploader_id, $file_title, $db_path);
-                    $stmt->execute() ? $success_msg = "Waraqaan qormaataa ol-fe'ameera!" : $msg = $stmt->error;
-                    $stmt->close();
-                }
-            } else {
-                $msg = "Only PDF, DOC, or DOCX files are allowed.";
-            }
-        }
-    }
-    if (isset($_POST['delete_exam_file_id'])) {
-        require_role(['admin', 'teacher']);
-        $fid = (int)$_POST['delete_exam_file_id'];
-        $f_res = $conn->query("SELECT file_path FROM exam_files WHERE id = $fid");
-        if ($f_res && $f_row = $f_res->fetch_assoc()) {
-            if (file_exists(__DIR__ . '/' . $f_row['file_path'])) @unlink(__DIR__ . '/' . $f_row['file_path']);
-        }
-        $conn->query("DELETE FROM exam_files WHERE id = $fid");
-        $success_msg = "Exam file deleted.";
-    }
-
-    // STUDENT ANSWER SHEET UPLOAD
-    if (isset($_POST['submit_answer_sheet']) && isset($_FILES['answer_file'])) {
-        require_role(['student', 'admin']);
-        $qormaataa_id = (int)($_POST['qormaataa_id'] ?? 0);
-        $subject_id  = (int)($_POST['subject_id'] ?? 0);
-        $barataa_id  = (int)($_SESSION['linked_id'] ?? 0);
-        if ($barataa_id <= 0) {
-            $msg = "Error: Your account is not linked to a Student ID (linked_id).";
-        } elseif ($_FILES['answer_file']['error'] === UPLOAD_ERR_OK && $qormaataa_id > 0 && $subject_id > 0) {
-            $ext = strtolower(pathinfo($_FILES['answer_file']['name'], PATHINFO_EXTENSION));
-            if (in_array($ext, ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png'])) {
-                $dir = __DIR__ . '/uploads/submissions/';
-                if (!is_dir($dir)) mkdir($dir, 0755, true);
-                $safe = 'ans_' . $qormaataa_id . '_' . $subject_id . '_st' . $barataa_id . '_' . time() . '.' . $ext;
-                if (move_uploaded_file($_FILES['answer_file']['tmp_name'], $dir . $safe)) {
-                    $db_path = 'uploads/submissions/' . $safe;
-                    $conn->query("DELETE FROM exam_submissions WHERE qormaataa_id = $qormaataa_id AND subject_id = $subject_id AND barataa_id = $barataa_id");
-                    $stmt = $conn->prepare("INSERT INTO exam_submissions (qormaataa_id, subject_id, barataa_id, file_path) VALUES (?, ?, ?, ?)");
-                    $stmt->bind_param("iiis", $qormaataa_id, $subject_id, $barataa_id, $db_path);
-                    $stmt->execute() ? $success_msg = "Deebiin kee ergameera!" : $msg = $stmt->error;
-                    $stmt->close();
-                }
-            } else {
-                $msg = "Only PDF, DOC, DOCX, JPG, or PNG files are allowed.";
-            }
-        }
-    }
-
-    // INLINE GRADING
-    if (isset($_POST['submit_inline_grade'])) {
-        require_role(['admin', 'teacher']);
-        $qormaataa_id = (int)($_POST['qormaataa_id'] ?? 0);
-        $subject_id  = (int)($_POST['subject_id'] ?? 0);
-        $barataa_id  = (int)($_POST['barataa_id'] ?? 0);
-        $score       = (float)($_POST['qabxii'] ?? 0);
-        if ($qormaataa_id > 0 && $subject_id > 0 && $barataa_id > 0) {
-            $conn->query("DELETE FROM marks WHERE qormaataa_id = $qormaataa_id AND barataa_id = $barataa_id AND subject_id = $subject_id");
-            $stmt = $conn->prepare("INSERT INTO marks (qormaataa_id, barataa_id, subject_id, qabxii) VALUES (?, ?, ?, ?)");
-            $stmt->bind_param("iiid", $qormaataa_id, $barataa_id, $subject_id, $score);
-            $stmt->execute() ? $success_msg = "Qabxiin barataa #" . $barataa_id . " galmaa'eera!" : $msg = $stmt->error;
+    if (isset($_POST['send_alert'])) {
+        require_role(['admin']);
+        $rec_type = $_POST['recipient_type'] ?? 'All Parents';
+        $channel  = $_POST['channel'] ?? 'SMS';
+        $text     = trim($_POST['message_text'] ?? '');
+        if ($text !== '') {
+            $stmt = $conn->prepare("INSERT INTO voice_sms_logs (recipient_type, channel, message_text, status) VALUES (?, ?, ?, 'Queued / Sent')");
+            $stmt->bind_param("sss", $rec_type, $channel, $text);
+            if ($stmt->execute()) $success_msg = htmlspecialchars($channel) . " broadcast logged and queued!";
             $stmt->close();
         }
     }
 
-    // STUDENT ONLINE MCQ SUBMISSION
-    if (isset($_POST['submit_student_online_exam'])) {
-        require_role(['student', 'admin']);
-        $qormaataa_id = (int)($_POST['qormaataa_id'] ?? 0);
-        $subject_id  = (int)($_POST['subject_id'] ?? 0);
-        $barataa_id  = (int)($_SESSION['linked_id'] ?? 0);
-        $answers     = $_POST['ans'] ?? [];
-        if ($barataa_id <= 0) {
-            $msg = "Error: Your account is not linked to a Student ID.";
+    if (isset($_POST['create_user'])) {
+        require_role(['admin']);
+        $u_name   = trim($_POST['new_username'] ?? '');
+        $f_name   = trim($_POST['new_fullname'] ?? '');
+        $u_role   = $_POST['new_role'] ?? 'teacher';
+        $pass_raw = $_POST['new_password'] ?? '';
+        $linked   = !empty($_POST['linked_id']) ? (int)$_POST['linked_id'] : null;
+
+        if (!in_array($u_role, ['admin', 'teacher', 'student'])) {
+            $msg = "Invalid role selected.";
+        } elseif ($u_name !== '' && $f_name !== '' && strlen($pass_raw) >= 4) {
+            $hash = password_hash($pass_raw, PASSWORD_DEFAULT);
+            $stmt = $conn->prepare("INSERT INTO users (username, full_name, password_hash, role, linked_id) VALUES (?, ?, ?, ?, ?)");
+            $stmt->bind_param("ssssi", $u_name, $f_name, $hash, $u_role, $linked);
+            if ($stmt->execute()) $success_msg = "User account '" . htmlspecialchars($u_name) . "' created!";
+            else $msg = "Error creating user: " . htmlspecialchars($stmt->error);
+            $stmt->close();
         } else {
-            $chk = $conn->prepare("SELECT submitted_at FROM exam_attempts WHERE qormaataa_id = ? AND subject_id = ? AND barataa_id = ?");
-            $chk->bind_param("iii", $qormaataa_id, $subject_id, $barataa_id);
-            $chk->execute();
-            $att_row = $chk->get_result()->fetch_assoc();
-            $chk->close();
-            if ($att_row && !empty($att_row['submitted_at'])) {
-                $msg = "Qormaataa kana duraan xumurteetta!";
-            } else {
-                $q_stmt = $conn->prepare("SELECT id, deebii_sirrii, qabxii_gaaffii FROM online_questions WHERE qormaataa_id = ? AND subject_id = ?");
-                $q_stmt->bind_param("ii", $qormaataa_id, $subject_id);
-                $q_stmt->execute();
-                $q_res = $q_stmt->get_result();
-                $total_score = 0; $max_score = 0;
-                while ($q = $q_res->fetch_assoc()) {
-                    $max_score += (float)$q['qabxii_gaaffii'];
-                    $qid = (int)$q['id'];
-                    if (isset($answers[$qid]) && $answers[$qid] === $q['deebii_sirrii']) $total_score += (float)$q['qabxii_gaaffii'];
-                }
-                $q_stmt->close();
-                $conn->query("DELETE FROM marks WHERE qormaataa_id = $qormaataa_id AND barataa_id = $barataa_id AND subject_id = $subject_id");
-                $ins = $conn->prepare("INSERT INTO marks (qormaataa_id, barataa_id, subject_id, qabxii) VALUES (?, ?, ?, ?)");
-                $ins->bind_param("iiid", $qormaataa_id, $barataa_id, $subject_id, $total_score);
-                $ins->execute();
-                $ins->close();
-                $lock = $conn->prepare("INSERT INTO exam_attempts (qormaataa_id, subject_id, barataa_id, submitted_at) VALUES (?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE submitted_at = NOW()");
-                $lock->bind_param("iii", $qormaataa_id, $subject_id, $barataa_id);
-                $lock->execute();
-                $lock->close();
-                $success_msg = "Qormaani xumurameera! Qabxiin kee: " . $total_score . " / " . $max_score;
-            }
+            $msg = "Please fill all required fields (password minimum 4 characters).";
         }
     }
 
-    // RESET EXAM ATTEMPT
-    if (isset($_POST['reset_exam_attempt'])) {
-        require_role(['admin', 'teacher']);
-        $qormaataa_id = (int)($_POST['qormaataa_id'] ?? 0);
-        $subject_id  = (int)($_POST['subject_id'] ?? 0);
-        $barataa_id  = (int)($_POST['barataa_id'] ?? 0);
-        $conn->query("DELETE FROM exam_attempts WHERE qormaataa_id = $qormaataa_id AND subject_id = $subject_id AND barataa_id = $barataa_id");
-        $conn->query("DELETE FROM marks WHERE qormaataa_id = $qormaataa_id AND subject_id = $subject_id AND barataa_id = $barataa_id");
-        $success_msg = "Carraan qormaataa barataa #" . $barataa_id . " haqameera.";
-    }
-
-    // MANUAL MARKS
-    if (isset($_POST['submit_marks'])) {
-        require_role(['admin', 'teacher']);
-        $qormaataa_id = (int)($_POST['qormaataa_id'] ?? 0);
-        $subject_id  = (int)($_POST['subject_id'] ?? 0);
-        $scores      = $_POST['qabxii'] ?? [];
-        $del_stmt = $conn->prepare("DELETE FROM marks WHERE qormaataa_id = ? AND barataa_id = ? AND subject_id = ?");
-        $ins_stmt = $conn->prepare("INSERT INTO marks (qormaataa_id, barataa_id, subject_id, qabxii) VALUES (?, ?, ?, ?)");
-        foreach ($scores as $barataa_id => $val) {
-            if ($val === '' || $val === null) continue;
-            $b_id = (int)$barataa_id; $qabxii = (float)$val;
-            $del_stmt->bind_param("iii", $qormaataa_id, $b_id, $subject_id);
-            $del_stmt->execute();
-            $ins_stmt->bind_param("iiid", $qormaataa_id, $b_id, $subject_id, $qabxii);
-            $ins_stmt->execute();
-        }
-        $del_stmt->close();
-        $ins_stmt->close();
-        $success_msg = "Qabxiin (Marks) galmaa'eera!";
-    }
-
-    // PROMOTION
-    if (isset($_POST['submit_promotion'])) {
+    if (isset($_POST['delete_user_id'])) {
         require_role(['admin']);
-        $from_daree = (int)($_POST['from_daree'] ?? 0);
-        $to_daree   = (int)($_POST['to_daree'] ?? 0);
-        $to_kutaa   = (int)($_POST['to_kutaa'] ?? 0);
-        if ($from_daree > 0 && $to_daree > 0) {
-            $cols = [];
-            $col_res = $conn->query("SHOW COLUMNS FROM students");
-            while ($c = $col_res->fetch_assoc()) $cols[] = $c['Field'];
-            $class_col = in_array('daree_id', $cols) ? 'daree_id' : (in_array('class_id', $cols) ? 'class_id' : null);
-            $sec_col   = in_array('kutaa_id', $cols) ? 'kutaa_id' : (in_array('section_id', $cols) ? 'section_id' : null);
-            if ($class_col && $sec_col && $to_kutaa > 0) {
-                $stmt = $conn->prepare("UPDATE students SET $class_col = ?, $sec_col = ? WHERE $class_col = ?");
-                $stmt->bind_param("iii", $to_daree, $to_kutaa, $from_daree);
-                $stmt->execute();
-                $success_msg = $stmt->affected_rows . " students promoted!";
-                $stmt->close();
-            } elseif ($class_col) {
-                $stmt = $conn->prepare("UPDATE students SET $class_col = ? WHERE $class_col = ?");
-                $stmt->bind_param("ii", $to_daree, $from_daree);
-                $stmt->execute();
-                $success_msg = $stmt->affected_rows . " students promoted!";
-                $stmt->close();
-            }
-        }
-    }
-
-    // VOICE & BULK SMS
-    if (isset($_POST['send_bulk_sms'])) {
-        require_role(['admin']);
-        $group   = $_POST['recipient_group'] ?? 'teachers';
-        $custom  = trim($_POST['custom_phones'] ?? '');
-        $message = trim($_POST['sms_message'] ?? '');
-        $phones  = [];
-        if ($group === 'teachers') {
-            $res = $conn->query("SELECT bilbila FROM teachers WHERE bilbila IS NOT NULL AND bilbila != ''");
-            if ($res) while ($r = $res->fetch_assoc()) $phones[] = trim($r['bilbila']);
-        } elseif ($group === 'students') {
-            $res = $conn->query("SELECT * FROM students");
-            if ($res) while ($r = $res->fetch_assoc()) {
-                $p = $r['bilbila'] ?? $r['phone'] ?? $r['parent_phone'] ?? '';
-                if (!empty($p)) $phones[] = trim($p);
-            }
-        } elseif ($group === 'custom' && $custom !== '') {
-            $phones = array_filter(array_map('trim', explode(',', $custom)));
-        }
-if ($message !== '' && !empty($phones)) {
-$phone_list = implode(', ', $phones);
-$status = "Queued / Logged (" . count($phones) . " recipients)";
-$stmt = $conn->prepare("INSERT INTO sms_logs (recipient_group, phone_numbers, message_text, status) VALUES (?, ?, ?, ?)");
-$stmt->bind_param("ssss", $group, $phone_list, $message, $status);
-$stmt->execute();
-$stmt->close();
-$success_msg = "Ergaan galmaa'eera: " . $status;
+$del_id = (int)$_POST['delete_user_id'];
+if ($del_id !== (int)$_SESSION['user_id']) {
+$conn->query("DELETE FROM users WHERE id = $del_id");
+$success_msg = "User deleted.";
 } else {
-$msg = "Enter a message and ensure recipients have phone numbers.";
-}
-}
-// USERS, PASSWORD RESET & SETTINGS
-if (isset($_POST['submit_user'])) {
-require_role(['admin']);
-$u_name = trim($_POST['new_username'] ?? '');
-$f_name = trim($_POST['new_fullname'] ?? '');
-$u_role = $_POST['new_role'] ?? 'student';
-$l_id   = trim($_POST['linked_id'] ?? '') ?: null;
-$p_hash = password_hash($_POST['new_password'], PASSWORD_DEFAULT);
-$stmt = $conn->prepare("INSERT INTO users (username, full_name, password_hash, role, linked_id) VALUES (?, ?, ?, ?, ?)");
-$stmt->bind_param("sssss", $u_name, $f_name, $p_hash, $u_role, $l_id);
-try { $stmt->execute(); $success_msg = "User account created!"; }
-catch (mysqli_sql_exception $e) { $msg = ($e->getCode() == 1062) ? "Username already exists." : $e->getMessage(); }
-$stmt->close();
-}
-if (isset($_POST['delete_user_id'])) {
-require_role(['admin']);
-$del_uid = (int)$_POST['delete_user_id'];
-if ($del_uid === (int)($_SESSION['user_id'] ?? 0)) {
-$msg = "Error: You cannot delete your own active admin account.";
-} else {
-$stmt = $conn->prepare("DELETE FROM users WHERE id = ?");
-$stmt->bind_param("i", $del_uid);
-$stmt->execute();
-$stmt->close();
-$success_msg = "User account deleted.";
-}
-}
-if (isset($_POST['reset_user_password'])) {
-require_role(['admin']);
-$target_uid = (int)($_POST['target_user_id'] ?? 0);
-$new_pass   = $_POST['reset_password'] ?? '';
-if ($target_uid > 0 && strlen($new_pass) >= 4) {
-$new_hash = password_hash($new_pass, PASSWORD_DEFAULT);
-$stmt = $conn->prepare("UPDATE users SET password_hash = ? WHERE id = ?");
-$stmt->bind_param("si", $new_hash, $target_uid);
-$stmt->execute() ? $success_msg = "Password updated!" : $msg = $stmt->error;
-$stmt->close();
-} else {
-$msg = "Password must be at least 4 characters.";
+$msg = "You cannot delete your own active account.";
 }
 }
 if (isset($_POST['change_own_password'])) {
-$uid          = (int)($_SESSION['user_id'] ?? 0);
-$current_pass = $_POST['current_password'] ?? '';
-$new_pass     = $_POST['new_own_password'] ?? '';
-if (strlen($new_pass) >= 4) {
-$stmt = $conn->prepare("SELECT password_hash FROM users WHERE id = ?");
-$stmt->bind_param("i", $uid);
+$curr_p = $_POST['current_password'] ?? '';
+$new_p  = $_POST['new_password'] ?? '';
+$uid    = (int)$_SESSION['user_id'];
+$res = $conn->query("SELECT password_hash FROM users WHERE id = $uid");
+if ($row = $res->fetch_assoc()) {
+if (password_verify($curr_p, $row['password_hash']) && strlen($new_p) >= 4) {
+$new_hash = password_hash($new_p, PASSWORD_DEFAULT);
+$stmt = $conn->prepare("UPDATE users SET password_hash = ? WHERE id = ?");
+$stmt->bind_param("si", $new_hash, $uid);
 $stmt->execute();
-$row = $stmt->get_result()->fetch_assoc();
 $stmt->close();
-if ($row && password_verify($current_pass, $row['password_hash'])) {
-$new_hash = password_hash($new_pass, PASSWORD_DEFAULT);
-$up = $conn->prepare("UPDATE users SET password_hash = ? WHERE id = ?");
-$up->bind_param("si", $new_hash, $uid);
-$up->execute() ? $success_msg = "Jecha iccitii kee jijjiirameera!" : $msg = $up->error;
-$up->close();
+$success_msg = "Your password has been updated!";
 } else {
-$msg = "Current password is incorrect.";
+$msg = "Incorrect current password or new password too short.";
 }
 }
 }
-if (isset($_POST['submit_settings'])) {
-    require_role(['admin']);
-    $s_name = trim($_POST['school_name'] ?? '');
-    $a_year = trim($_POST['academic_year'] ?? '');
-
-    if ($s_name !== '' && $a_year !== '') {
-        $new_logo_data = null;
-
-        // Handle logo removal if requested
-        if (isset($_POST['remove_logo'])) {
-            $conn->query("UPDATE settings SET logo_data = NULL WHERE id = 1");
-            $school_logo = file_exists(__DIR__ . '/logo.png') ? 'logo.png' : '';
-        }
-    
-        // Handle new logo upload
-        if (isset($_FILES['school_logo_file']) && $_FILES['school_logo_file']['error'] === UPLOAD_ERR_OK) {
-            $tmp_path = $_FILES['school_logo_file']['tmp_name'];
-            $file_size = $_FILES['school_logo_file']['size'];
-            $mime = mime_content_type($tmp_path);
-            $allowed_mimes = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
-
-            if (!in_array($mime, $allowed_mimes)) {
-                $msg = "Invalid image format. Please upload a PNG, JPG, or WEBP logo.";
-            } elseif ($file_size > 2 * 1024 * 1024) {
-                $msg = "Logo file is too large (maximum 2MB).";
-            } else {
-                $raw_data = file_get_contents($tmp_path);
-                $new_logo_data = 'data:' . $mime . ';base64,' . base64_encode($raw_data);
-
-                // Also save physical copy to uploads/logo.png for local convenience
-                if (!is_dir(__DIR__ . '/uploads')) {
-                    @mkdir(__DIR__ . '/uploads', 0755, true);
-                }
-                @file_put_contents(__DIR__ . '/uploads/school_logo.png', $raw_data);
-            }
-        }
-
-        if (empty($msg)) {
-            if ($new_logo_data !== null) {
-                $stmt = $conn->prepare("INSERT INTO settings (id, school_name, academic_year, logo_data)
-                    VALUES (1, ?, ?, ?) ON DUPLICATE KEY UPDATE
-                    school_name = VALUES(school_name),
-                    academic_year = VALUES(academic_year),
-                    logo_data = VALUES(logo_data)");
-                $stmt->bind_param("sss", $s_name, $a_year, $new_logo_data);
-                if ($stmt->execute()) {
-                    $school_name   = $s_name;
-                    $academic_year = $a_year;
-                    $school_logo   = $new_logo_data;
-                    $success_msg   = "Settings and school logo updated!";
-                }
-                $stmt->close();
-            } else {
-                $stmt = $conn->prepare("INSERT INTO settings (id, school_name, academic_year)
-                    VALUES (1, ?, ?) ON DUPLICATE KEY UPDATE
-                    school_name = VALUES(school_name),
-                    academic_year = VALUES(academic_year)");
-                $stmt->bind_param("ss", $s_name, $a_year);
-                if ($stmt->execute()) {
-                    $school_name   = $s_name;
-                    $academic_year = $a_year;
-                    $success_msg   = "Settings updated!";
-                }
-                $stmt->close();
-            }
-        }
-    }
+if (isset($_POST['save_settings'])) {
+require_role(['admin']);
+$s_name = trim($_POST['school_name'] ?? '');
+$a_year = trim($_POST['academic_year'] ?? '');
+if (isset($_FILES['school_logo']) && $_FILES['school_logo']['error'] === UPLOAD_ERR_OK) {
+$tmp_path = $_FILES['school_logo']['tmp_name'];
+$mime = mime_content_type($tmp_path);
+if (in_array($mime, ['image/png', 'image/jpeg', 'image/webp', 'image/gif']) && $_FILES['school_logo']['size'] <= 2 * 1024 * 1024) {
+$b64 = 'data:' . $mime . ';base64,' . base64_encode(file_get_contents($tmp_path));
+$stmt_l = $conn->prepare("UPDATE settings SET logo_data = ? WHERE id = 1");
+$stmt_l->bind_param("s", $b64);
+$stmt_l->execute();
+$stmt_l->close();
+$school_logo = $b64;
+} else {
+$msg = "Logo must be PNG, JPG, or WEBP under 2MB.";
+}
+}
+if ($s_name !== '' && $a_year !== '' && empty($msg)) {
+$stmt = $conn->prepare("UPDATE settings SET school_name = ?, academic_year = ? WHERE id = 1");
+$stmt->bind_param("ss", $s_name, $a_year);
+if ($stmt->execute()) {
+$school_name   = $s_name;
+$academic_year = $a_year;
+$success_msg   = "School settings & logo updated!";
+}
+$stmt->close();
+}
 }
 }
 ?>
@@ -792,1470 +662,1129 @@ if (isset($_POST['submit_settings'])) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?php echo htmlspecialchars($school_name); ?> - Management Portal</title>
-     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css">
+    <title><?php echo htmlspecialchars($school_name); ?></title>
+      <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css">
     <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, sans-serif; }
-        body { background: #f1f5f9; color: #0f172a; min-height: 100vh; display: flex; flex-direction: column; }
-        .topbar { background: linear-gradient(90deg, #07192c 0%, #0f2942 100%); color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
-        .topbar-brand { display: flex; align-items: center; gap: 12px; font-size: 18px; font-weight: 700; }
-        .topbar-brand i { color: #fef08a; font-size: 24px; }
-        .topbar-user { display: flex; align-items: center; gap: 14px; font-size: 13.5px; }
-        .badge-role { background: #0284c7; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; text-transform: uppercase; font-weight: 700; }
-        .btn-logout { background: #dc2626; color: #fff; padding: 7px 13px; border-radius: 6px; text-decoration: none; font-size: 13px; font-weight: 600; }
-        .layout { display: flex; flex: 1; }
-        .sidebar { width: 250px; background: #0f2942; color: #cbd5e1; padding: 18px 12px; flex-shrink: 0; }
-        .sidebar a { display: flex; align-items: center; gap: 10px; color: #e2e8f0; text-decoration: none; padding: 10px 14px; border-radius: 7px; font-size: 14px; margin-bottom: 4px; transition: 0.15s; }
-        .sidebar a:hover, .sidebar a.active { background: #0284c7; color: #fff; font-weight: 600; }
-        .sidebar a i { width: 18px; text-align: center; }
-        .main-content { flex: 1; padding: 24px; max-width: 100%; overflow-x: hidden; }
-        .card { background: #fff; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.06); overflow: hidden; margin-bottom: 24px; }
-        .card-banner { background: linear-gradient(90deg, #0b4f6c 0%, #16a34a 100%); color: #fff; padding: 16px 22px; display: flex; justify-content: space-between; align-items: center; }
-        .card-banner-title { font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
-        .banner-motto { font-size: 12.5px; opacity: 0.9; }
-        .card-body { padding: 22px; }
-        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
-        .form-group { margin-bottom: 12px; }
-        .form-label { display: block; font-size: 13px; font-weight: 700; color: #1e293b; margin-bottom: 6px; }
-        .form-control, .form-select { width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; background: #fff; }
-        .form-actions { margin-top: 12px; }
-        .btn-primary-save { background: #0284c7; color: #fff; border: none; padding: 10px 18px; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; }
-        .btn-primary-save:hover { background: #0369a1; }
-        .alert { padding: 11px 15px; border-radius: 6px; margin-bottom: 16px; font-size: 14px; }
-        .alert-success { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
-        .alert-error { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
-        .table-responsive { overflow-x: auto; margin-top: 18px; }
-        .data-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-        .data-table th, .data-table td { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; text-align: left; }
-        .data-table th { background: #f8fafc; color: #0f2942; font-weight: 700; }
-        @media (max-width: 768px) { .layout { flex-direction: column; } .sidebar { width: 100%; } }
-        /* Tall Navy Topbar matching mockup */
-.topbar {
-    background: linear-gradient(90deg, #0b2447 0%, #133863 100%);
-    min-height: 82px;
-    padding: 10px 24px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    color: #fff;
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
-}
-
-.topbar-brand-wrap {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-}
-
-.topbar-logo-box img {
-    width: 62px;
-    height: 62px;
-    object-fit: cover;
-    border-radius: 50%;
-    background: #fff;
-    padding: 3px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.25);
-}
-
-.topbar-divider {
-    width: 2px;
-    height: 54px;
-    background: rgba(255, 255, 255, 0.45);
-}
-
-.topbar-title-block {
-    text-align: center;
-}
-
-.topbar-school-name {
-    font-size: 24px;
-    font-weight: 700;
-    letter-spacing: 0.3px;
-    line-height: 1.15;
-    color: #ffffff;
-}
-
-.topbar-year-line {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    margin-top: 4px;
-    font-size: 18px;
-    font-weight: 700;
-    color: #facc15;
-}
-
-.topbar-year-line::before,
-.topbar-year-line::after {
-    content: "";
-    display: inline-block;
-    width: 36px;
-    height: 2px;
-    background: rgba(255, 255, 255, 0.75);
-}
-
-.topbar-right-tools {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-}
-
-.topbar-search {
-    background: #ffffff;
-    border-radius: 999px;
-    padding: 6px 14px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 210px;
-}
-
-.topbar-search input {
-    border: none;
-    outline: none;
-    font-size: 13px;
-    width: 100%;
-    color: #1e293b;
-}
-
-/* Teal-to-Green Card Banner with Tagline */
-.card-banner {
-    background: linear-gradient(90deg, #0d6e8a 0%, #0ea5a4 52%, #22c55e 100%);
-    padding: 15px 22px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    color: #fff;
-    border-radius: 10px 10px 0 0;
-}
-
-.card-banner-title {
-    font-size: 19px;
-    font-weight: 700;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.card-banner-tagline {
-    font-style: italic;
-    font-weight: 600;
-    font-size: 15px;
-    color: #fef9c3;
-    letter-spacing: 0.4px;
-}
-
-/* 2-Column Mockup Form Grid */
-.form-grid-2col {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 18px 26px;
-}
-
-@media (max-width: 768px) {
-    .form-grid-2col { grid-template-columns: 1fr; }
-    .topbar-search { display: none; }
-}
-
-.form-grid-2col .form-label {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-weight: 700;
-    color: #1e293b;
-    margin-bottom: 6px;
-    font-size: 14px;
-}
-
-.form-grid-2col .form-label i {
-    color: #1d4ed8;
-    width: 18px;
-    text-align: center;
-}
-
-.form-actions-2col {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 24px;
-    margin-top: 22px;
-}
-
-.btn-save-wide {
-    background: linear-gradient(90deg, #0b4a8f 0%, #1d63b8 100%);
-    color: #fff;
-    border: none;
-    border-radius: 6px;
-    padding: 12px 20px;
-    font-size: 15px;
-    font-weight: 700;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    width: 100%;
-}
-
-.btn-reset-wide {
-    background: #e2e8f0;
-    color: #1e293b;
-    border: 1px solid #cbd5e1;
-    border-radius: 6px;
-    padding: 12px 20px;
-    font-size: 15px;
-    font-weight: 700;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    width: 100%;
-}
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+        body { background-color: #eef2f6; color: #1e293b; display: flex; flex-direction: column; min-height: 100vh; }
+        .top-header { background: linear-gradient(90deg, #0b4f6c 0%, #15803d 55%, #16a34a 100%); color: #ffffff; height: 60px; padding: 0 24px; display: flex; align-items: center; justify-content: space-between; box-shadow: 0 2px 6px rgba(0,0,0,0.15); position: sticky; top: 0; z-index: 1000; }
+        .brand-area { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 700; }
+        .brand-area i { font-size: 24px; color: #fef08a; }
+        .header-right { display: flex; align-items: center; gap: 14px; font-size: 13.5px; }
+        .role-badge { background: rgba(255,255,255,0.2); padding: 4px 10px; border-radius: 20px; font-weight: 600; text-transform: uppercase; font-size: 11px; }
+        .btn-logout { background: #dc2626; color: #fff; text-decoration: none; padding: 6px 12px; border-radius: 5px; font-weight: 600; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+        .main-container { display: flex; flex: 1; }
+        .sidebar { width: 250px; background-color: #07192c; color: #cbd5e1; flex-shrink: 0; padding-top: 12px; }
+        .nav-list { list-style: none; }
+        .nav-item a { display: flex; align-items: center; gap: 12px; padding: 12px 20px; color: #cbd5e1; text-decoration: none; font-size: 14px; border-left: 4px solid transparent; transition: all 0.2s ease; }
+        .nav-item a:hover { background-color: #0d2b4b; color: #ffffff; }
+        .nav-item a.active { background-color: #0f345b; color: #ffffff; font-weight: 600; border-left: 4px solid #38bdf8; }
+        .content-area { flex: 1; padding: 20px 24px; overflow-x: auto; }
+        .card { background: #ffffff; border-radius: 10px; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06); overflow: hidden; border: 1px solid #e2e8f0; }
+        .card-banner { background: linear-gradient(90deg, #09305a 0%, #0d4b82 100%); color: #ffffff; padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; }
+        .card-banner-title { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 600; }
+        .card-banner-tagline { font-size: 13.5px; color: #e2e8f0; font-style: italic; }
+        .card-body { padding: 24px 28px; }
+        .form-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px 22px; }
+        .form-group { display: flex; flex-direction: column; }
+        .form-group.full-width { grid-column: span 3; }
+        .form-label { font-size: 13.5px; font-weight: 700; color: #0f2942; margin-bottom: 6px; }
+        .form-control, .form-select { width: 100%; padding: 10px 13px; font-size: 14px; color: #334155; background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; }
+        .form-actions { margin-top: 22px; padding-top: 16px; border-top: 1px solid #e2e8f0; display: flex; align-items: center; gap: 12px; }
+        .btn-primary-save { background: linear-gradient(90deg, #0a3d7a 0%, #0284c7 100%); color: #ffffff; border: none; padding: 10px 20px; font-size: 14px; font-weight: 600; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+        .btn-reset, .btn-secondary-reset { background-color: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; padding: 10px 20px; font-size: 14px; font-weight: 600; border-radius: 6px; text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+        .alert { padding: 12px 16px; border-radius: 6px; margin-bottom: 18px; font-size: 14px; font-weight: 500; }
+        .alert-success { background-color: #dcfce7; color: #166534; border: 1px solid #86efac; }
+        .alert-danger, .alert-error { background-color: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+        .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; margin-bottom: 24px; }
+        .stat-box { background: #f8fafc; border: 1px solid #e2e8f0; border-left: 5px solid #0284c7; border-radius: 8px; padding: 18px; }
+        .stat-box .num { font-size: 26px; font-weight: 700; color: #0f2942; margin-bottom: 4px; }
+        .stat-box .lbl { font-size: 13px; color: #64748b; font-weight: 600; }
+        .quick-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+        .btn-quick { background: #1d4ed8; color: #fff; text-decoration: none; padding: 9px 15px; border-radius: 6px; font-size: 13.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 7px; }
+        .table-responsive { overflow-x: auto; margin-top: 16px; }
+        .data-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        .data-table th { background-color: #0f2942; color: #ffffff; text-align: left; padding: 11px 14px; }
+        .data-table td { padding: 10px 14px; border-bottom: 1px solid #e2e8f0; }
+        @media (max-width: 900px) { .form-grid { grid-template-columns: 1fr; } .form-group.full-width { grid-column: span 1; } .main-container { flex-direction: column; } .sidebar { width: 100%; } }
     </style>
 </head>
 <body>
-    <header class="topbar">
-    <div class="topbar-brand-wrap">
-        <div class="topbar-logo-box">
+    <header class="top-header">
+        <div class="brand-area">
             <?php if (!empty($school_logo)): ?>
-                <img src="<?php echo htmlspecialchars($school_logo); ?>" alt="School Logo">
+                <img src="<?php echo htmlspecialchars($school_logo); ?>" alt="Logo" style="height:36px; width:36px; object-fit:cover; border-radius:50%; background:#fff; padding:2px;">
             <?php else: ?>
-                <i class="fa-solid fa-graduation-cap" style="font-size:36px; color:#fef08a;"></i>
+                <i class="fa-solid fa-graduation-cap"></i>
             <?php endif; ?>
+            <span><?php echo htmlspecialchars($school_name); ?></span>
         </div>
-        <div class="topbar-divider"></div>
-        <div class="topbar-title-block">
-            <div class="topbar-school-name"><?php echo htmlspecialchars($school_name); ?></div>
-            <div class="topbar-year-line"><?php echo htmlspecialchars($academic_year); ?></div>
+        <div class="header-right">
+            <span><i class="fa-solid fa-user-circle"></i> <?php echo htmlspecialchars($_SESSION['full_name']); ?></span>
+            <span class="role-badge"><?php echo htmlspecialchars($current_role); ?></span>
+            <a href="index.php?logout=1" class="btn-logout"><i class="fa-solid fa-right-from-bracket"></i> Logout</a>
         </div>
-    </div>
-
-    <div class="topbar-right-tools">
-        <form action="?page=student_list" method="GET" class="topbar-search">
-            <input type="hidden" name="page" value="student_list">
-            <i class="fa-solid fa-magnifying-glass" style="color:#64748b;"></i>
-            <input type="text" name="q" placeholder="Search here...">
-        </form>
-        <div style="height:28px; width:1px; background:rgba(255,255,255,0.35);"></div>
-        <div style="display:flex; align-items:center; gap:8px; font-weight:600;">
-            <i class="fa-solid fa-circle-user" style="font-size:24px; color:#93c5fd;"></i>
-            <span><?php echo htmlspecialchars(ucfirst($current_role)); ?></span>
-        </div>
-        <a href="?logout=1" class="btn-logout">Logout</a>
-    </div>
-</header>
-
-    <div class="layout">
+    </header>
+    <div class="main-container">
         <aside class="sidebar">
-            <?php
-            $menu = [
-                'dashboard'    => ['Dashboard', 'fa-gauge-high'],
-                'class'        => ['Dareewwan (Classes)', 'fa-chalkboard'],
-                'section'      => ['Kutaawwan (Sections)', 'fa-users-rectangle'],
-                'subject'      => ['Gosa Barnootaa (Subjects)', 'fa-book'],
-                'student_form' => ['Galmee Barataa (Add Student)', 'fa-user-plus'],
-                'student_list' => ['Tarree Barattootaa (Students)', 'fa-user-graduate'],
-                'teacher_form' => ['Galmee Barsiisaa (Add Teacher)', 'fa-user-tie'],
-                'teacher_list' => ['Tarree Barsiisotaa (Teachers)', 'fa-chalkboard-user'],
-                'attendance'   => ['Hirmaannaa (Attendance)', 'fa-clipboard-user'],
-                'exams'        => ['Qormaata (Exams)', 'fa-file-pen'],
-                'online_exam'  => ['Qormaata Online (Online Exam)', 'fa-laptop-file'],
-                'mark_manage'  => ['Galmee Qabxii (Marks)', 'fa-pen-to-square'],
-                'result'       => ['Kaardii Bu\'aa (Results)', 'fa-square-poll-vertical'],
-                'promotion'    => ['Ce\'umsa (Promotion)', 'fa-angles-up'],
-                'voice_sms'    => ['Beeksisa Voice / SMS', 'fa-bullhorn'],
-                'users'        => ['Fayyadamtoota (Users)', 'fa-users-gear'],
-                'settings'     => ['Qindaa\'ina (Settings)', 'fa-gear']
-            ];
-            foreach ($menu as $key => [$label, $icon]):
-                if (!has_permission($key)) continue;
-            ?>
-                <a href="?page=<?php echo $key; ?>" class="<?php echo ($page === $key) ? 'active' : ''; ?>">
-                    <i class="fa-solid <?php echo $icon; ?>"></i> <?php echo $label; ?>
-                </a>
-            <?php endforeach; ?>
+            <ul class="nav-list">
+                <?php
+                $menu = [
+                    'dashboard'      => ['Dashboard', 'fa-gauge-high'],
+                    'school_profile' => ['School Profile', 'fa-school'],
+                    'class'          => ['Dareewwan (Classes)', 'fa-chalkboard'],
+                    'section'        => ['Kutaawwan (Sections)', 'fa-layer-group'],
+                    'subject'        => ['Gosa Barnootaa (Subjects)', 'fa-book'],
+                    'student_form'   => ['Galmee Barataa (Add)', 'fa-user-plus'],
+                    'student_list'   => ['Tarree Barattootaa', 'fa-users'],
+                    'teacher_form'   => ['Galmee Barsiisaa (Add)', 'fa-chalkboard-user'],
+                    'teacher_list'   => ['Tarree Barsiisotaa', 'fa-user-tie'],
+                    'attendance'     => ['Hirmaannaa (Attendance)', 'fa-clipboard-user'],
+                    'exams'          => ['Qormaata (Exams)', 'fa-file-pen'],
+                    'online_exam'    => ['Online Exam', 'fa-laptop-code'],
+                    'mark_manage'    => ['Qabxii Galchuu (Marks)', 'fa-marker'],
+                    'result'         => ['Bu\'aa Qormaataa (Result)', 'fa-square-poll-vertical'],
+                    'promotion'      => ['Ce\'umsa (Promotion)', 'fa-angles-up'],
+                    'voice_sms'      => ['Voice / SMS Alert', 'fa-bullhorn'],
+                    'users'          => ['Fayyadamtoota (Users)', 'fa-users-gear'],
+                    'settings'       => ['Sajoo (Settings)', 'fa-gear'],
+                ];
+                foreach ($menu as $key => $item):
+                    if (!has_permission($key)) continue;
+                    $active = ($page == $key) ? 'active' : '';
+                ?>
+                    <li class="nav-item">
+                        <a href="?page=<?php echo $key; ?>" class="<?php echo $active; ?>">
+                            <i class="fa-solid <?php echo $item[1]; ?>"></i>
+                            <span><?php echo $item[0]; ?></span>
+                        </a>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
         </aside>
 
-        <main class="main-content">
+        <main class="content-area">
             <div class="card">
-            <?php if ($page == 'unauthorized'): ?>
-                <div class="card-body"><div class="alert alert-error">Access Denied: You do not have permission to view this page.</div></div>
 
-                        <!-- ==================== DASHBOARD ==================== -->
+            <?php if ($page == 'unauthorized'): ?>
+                <div class="card-body">
+                    <div class="alert alert-danger"><i class="fa-solid fa-lock"></i> Access Denied: You do not have permission to view this page.</div>
+                </div>
+
             <?php elseif ($page == 'dashboard'):
-                $cnt_students = (int)($conn->query("SELECT COUNT(*) c FROM students")->fetch_assoc()['c'] ?? 0);
-                $cnt_teachers = (int)($conn->query("SELECT COUNT(*) c FROM teachers")->fetch_assoc()['c'] ?? 0);
-                $cnt_classes  = (int)($conn->query("SELECT COUNT(*) c FROM classes")->fetch_assoc()['c'] ?? 0);
-                $cnt_sections = (int)($conn->query("SELECT COUNT(*) c FROM sections")->fetch_assoc()['c'] ?? 0);
-                $cnt_subjects = (int)($conn->query("SELECT COUNT(*) c FROM subjects")->fetch_assoc()['c'] ?? 0);
-                $today        = date('Y-m-d');
-                $cnt_present  = (int)($conn->query("SELECT COUNT(*) c FROM attendance WHERE guyyaa = '$today' AND haala_hirmaannaa = 'Argame'")->fetch_assoc()['c'] ?? 0);
+                $cnt_stu = $conn->query("SELECT COUNT(*) c FROM students")->fetch_assoc()['c'] ?? 0;
+                $cnt_tch = $conn->query("SELECT COUNT(*) c FROM teachers")->fetch_assoc()['c'] ?? 0;
+                $cnt_cls = $conn->query("SELECT COUNT(*) c FROM classes")->fetch_assoc()['c'] ?? 0;
+                $cnt_sec = $conn->query("SELECT COUNT(*) c FROM sections")->fetch_assoc()['c'] ?? 0;
+                $cnt_sub = $conn->query("SELECT COUNT(*) c FROM subjects")->fetch_assoc()['c'] ?? 0;
+                $today_dt = date('Y-m-d');
+                $cnt_att = $conn->query("SELECT COUNT(*) c FROM attendance WHERE att_date = '$today_dt' AND status = 'Present'")->fetch_assoc()['c'] ?? 0;
             ?>
                 <div class="card-banner">
                     <div class="card-banner-title"><i class="fa-solid fa-gauge-high"></i> Dashboard — <?php echo htmlspecialchars($school_name); ?></div>
-                    <div class="banner-motto">Bara Barnootaa: <?php echo htmlspecialchars($academic_year); ?></div>
+                    <div class="card-banner-tagline">Bara Barnootaa: <?php echo htmlspecialchars($academic_year); ?></div>
                 </div>
                 <div class="card-body">
-                    <?php if(!empty($msg)): ?><div class="alert alert-error"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
                     <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
+                    <?php if(!empty($msg)): ?><div class="alert alert-danger"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
 
-                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:16px; margin-bottom:24px;">
-                        <div style="background:linear-gradient(135deg,#0284c7,#0369a1); color:#fff; padding:18px; border-radius:10px;">
-                            <div style="font-size:13px; opacity:0.9;"><i class="fa-solid fa-user-graduate"></i> Barattoota (Students)</div>
-                            <div style="font-size:28px; font-weight:700; margin-top:6px;"><?php echo $cnt_students; ?></div>
-                        </div>
-                        <div style="background:linear-gradient(135deg,#16a34a,#15803d); color:#fff; padding:18px; border-radius:10px;">
-                            <div style="font-size:13px; opacity:0.9;"><i class="fa-solid fa-chalkboard-user"></i> Barsiisota (Teachers)</div>
-                            <div style="font-size:28px; font-weight:700; margin-top:6px;"><?php echo $cnt_teachers; ?></div>
-                        </div>
-                        <div style="background:linear-gradient(135deg,#7c3aed,#5b21b6); color:#fff; padding:18px; border-radius:10px;">
-                            <div style="font-size:13px; opacity:0.9;"><i class="fa-solid fa-chalkboard"></i> Dareewwan (Classes)</div>
-                            <div style="font-size:28px; font-weight:700; margin-top:6px;"><?php echo $cnt_classes; ?> <span style="font-size:14px; font-weight:400;">(<?php echo $cnt_sections; ?> Sections)</span></div>
-                        </div>
-                        <div style="background:linear-gradient(135deg,#d97706,#b45309); color:#fff; padding:18px; border-radius:10px;">
-                            <div style="font-size:13px; opacity:0.9;"><i class="fa-solid fa-book"></i> Gosa Barnootaa (Subjects)</div>
-                            <div style="font-size:28px; font-weight:700; margin-top:6px;"><?php echo $cnt_subjects; ?></div>
-                        </div>
-                        <div style="background:linear-gradient(135deg,#0f766e,#115e59); color:#fff; padding:18px; border-radius:10px;">
-                            <div style="font-size:13px; opacity:0.9;"><i class="fa-solid fa-clipboard-check"></i> Har'a Kan Argaman (Present)</div>
-                            <div style="font-size:28px; font-weight:700; margin-top:6px;"><?php echo $cnt_present; ?></div>
-                        </div>
+                    <div class="stat-grid">
+                        <div class="stat-box" style="border-left-color:#1d4ed8;"><div class="num"><?php echo (int)$cnt_stu; ?></div><div class="lbl">Barattoota (Students)</div></div>
+                        <div class="stat-box" style="border-left-color:#16a34a;"><div class="num"><?php echo (int)$cnt_tch; ?></div><div class="lbl">Barsiisota (Teachers)</div></div>
+                        <div class="stat-box" style="border-left-color:#d97706;"><div class="num"><?php echo (int)$cnt_cls; ?></div><div class="lbl">Dareewwan (Classes)</div></div>
+                        <div class="stat-box" style="border-left-color:#0284c7;"><div class="num"><?php echo (int)$cnt_sec; ?></div><div class="lbl">Kutaawwan (Sections)</div></div>
+                        <div class="stat-box" style="border-left-color:#7c3aed;"><div class="num"><?php echo (int)$cnt_sub; ?></div><div class="lbl">Gosa Barnootaa (Subjects)</div></div>
+                        <div class="stat-box" style="border-left-color:#059669;"><div class="num"><?php echo (int)$cnt_att; ?></div><div class="lbl">Har'a Kan Argaman (Present)</div></div>
                     </div>
 
-                    <div style="display:flex; flex-wrap:wrap; gap:10px;">
-                        <?php if ($current_role === 'admin'): ?>
-                            <a href="?page=student_form" class="btn-primary-save" style="text-decoration:none;"><i class="fa-solid fa-user-plus"></i> Add Student</a>
-                            <a href="?page=teacher_form" class="btn-primary-save" style="text-decoration:none;"><i class="fa-solid fa-chalkboard-user"></i> Add Teacher</a>
-                            <a href="?page=voice_sms" class="btn-primary-save" style="text-decoration:none; background:#0f766e;"><i class="fa-solid fa-bullhorn"></i> Voice / SMS Alert</a>
+                    <div class="quick-actions" style="margin-bottom:24px;">
+                        <?php if (has_permission('school_profile')): ?><a href="?page=school_profile" class="btn-quick" style="background:#0f766e;"><i class="fa-solid fa-school"></i> School Profile</a><?php endif; ?>
+                        <?php if (has_permission('student_form')): ?><a href="?page=student_form" class="btn-quick"><i class="fa-solid fa-user-plus"></i> Add Student</a><?php endif; ?>
+                        <?php if (has_permission('teacher_form')): ?><a href="?page=teacher_form" class="btn-quick" style="background:#16a34a;"><i class="fa-solid fa-chalkboard-user"></i> Add Teacher</a><?php endif; ?>
+                        <?php if (has_permission('online_exam')): ?><a href="?page=online_exam" class="btn-quick" style="background:#7c3aed;"><i class="fa-solid fa-laptop-code"></i> Online Exam</a><?php endif; ?>
+                        <?php if (has_permission('result')): ?><a href="?page=result" class="btn-quick" style="background:#0284c7;"><i class="fa-solid fa-square-poll-vertical"></i> View Results</a><?php endif; ?>
+                    </div>
+
+                    <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:16px; max-width:520px;">
+                        <h4 style="margin-bottom:10px; color:#0f2942;"><i class="fa-solid fa-key"></i> Jecha Iccitii Jijjiiri (Change My Password)</h4>
+                        <form method="POST" action="?page=dashboard">
+                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                            <div class="form-grid" style="margin-bottom:10px;">
+                                <div class="form-group"><label class="form-label">Current Password *</label><input type="password" name="current_password" class="form-control" required></div>
+                                <div class="form-group"><label class="form-label">New Password *</label><input type="password" name="new_password" class="form-control" minlength="4" required></div>
+                            </div>
+                            <button type="submit" name="change_own_password" class="btn-primary-save"><i class="fa-solid fa-check"></i> Update Password</button>
+                        </form>
+                    </div>
+                </div>
+
+            <?php elseif ($page == 'school_profile'):
+                $conn->query("CREATE TABLE IF NOT EXISTS school_profile_info (
+                    id INT PRIMARY KEY DEFAULT 1,
+                    school_name VARCHAR(150) DEFAULT 'Barodaa Secondary School',
+                    principal_name VARCHAR(150) DEFAULT '',
+                    school_logo LONGTEXT NULL,
+                    region VARCHAR(100) DEFAULT 'Oromiyaa', zone_woreda VARCHAR(150) DEFAULT 'Harargee Bahaa / Gooroo Guutuu',
+                    kebele_town VARCHAR(100) DEFAULT 'Barodaa', est_year VARCHAR(50) DEFAULT '2003 A.L.I', school_type VARCHAR(100) DEFAULT 'Kan Mootummaa (Public)',
+                    medium VARCHAR(100) DEFAULT 'Afaan Oromoo fi Ingiliffa', grade_level VARCHAR(100) DEFAULT 'Kutaa 9ffaa - 12ffaa',
+                    phone VARCHAR(50) DEFAULT '', school_code VARCHAR(50) DEFAULT '', classrooms_info VARCHAR(100) DEFAULT '', library_info VARCHAR(100) DEFAULT '',
+                    lab_info VARCHAR(100) DEFAULT '', ict_info VARCHAR(100) DEFAULT '', office_info VARCHAR(100) DEFAULT '', water_info VARCHAR(100) DEFAULT '',
+                    toilet_info VARCHAR(100) DEFAULT '', electric_info VARCHAR(100) DEFAULT '', sport_info VARCHAR(100) DEFAULT '', fence_info VARCHAR(100) DEFAULT ''
+                )");
+                @$conn->query("ALTER TABLE school_profile_info ADD COLUMN school_name VARCHAR(150) DEFAULT 'Barodaa Secondary School'");
+                @$conn->query("ALTER TABLE school_profile_info ADD COLUMN principal_name VARCHAR(150) DEFAULT ''");
+                @$conn->query("ALTER TABLE school_profile_info ADD COLUMN school_logo LONGTEXT NULL");
+                $conn->query("INSERT IGNORE INTO school_profile_info (id) VALUES (1)");
+                $prof = $conn->query("SELECT * FROM school_profile_info WHERE id = 1")->fetch_assoc();
+                $readonly = ($current_role !== 'admin') ? 'readonly' : '';
+            ?>
+                <div class="card-banner">
+                    <div class="card-banner-title"><i class="fa-solid fa-school"></i> School Profile (Piroofayilii Mana Barnootaa)</div>
+                    <div class="card-banner-tagline">Eenyummaa, Daarektara, Logoo fi Tajaajila Bu'uuraa</div>
+                </div>
+                <div class="card-body">                    <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
+                    <?php if(!empty($msg)): ?><div class="alert alert-danger"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
+
+                    <div style="display:flex; align-items:center; gap:20px; background:#f8fafc; padding:16px; border:1px solid #cbd5e1; border-radius:10px; margin-bottom:22px; flex-wrap:wrap;">
+                        <?php if (!empty($prof['school_logo'])): ?>
+                            <img id="profileLogoPreview" src="<?php echo htmlspecialchars($prof['school_logo']); ?>" alt="School Logo" style="width:90px; height:90px; object-fit:cover; border-radius:50%; border:3px solid #1d4ed8;">
+                        <?php else: ?>
+                            <div id="profileLogoPlaceholder" style="width:90px; height:90px; border-radius:50%; background:#e2e8f0; display:flex; align-items:center; justify-content:center; color:#475569; font-size:32px; border:2px dashed #94a3b8;">
+                                <i class="fa-solid fa-school"></i>
+                            </div>
+                            <img id="profileLogoPreview" src="" alt="School Logo" style="display:none; width:90px; height:90px; object-fit:cover; border-radius:50%; border:3px solid #1d4ed8;">
                         <?php endif; ?>
-                        <a href="?page=online_exam" class="btn-primary-save" style="text-decoration:none; background:#7c3aed;"><i class="fa-solid fa-laptop-file"></i> Online Exam</a>
-                        <a href="?page=result" class="btn-primary-save" style="text-decoration:none; background:#16a34a;"><i class="fa-solid fa-square-poll-vertical"></i> View Results</a>
+                        <div>
+                            <h2 style="margin:0; color:#0f2942; font-size:20px;"><?php echo htmlspecialchars($prof['school_name'] ?: 'Mana Barnootaa'); ?></h2>
+                            <p style="margin:4px 0 0; color:#475569; font-size:14px;"><strong>Daarektara (Principal):</strong> <?php echo htmlspecialchars($prof['principal_name'] ?: 'Hin galmoofne'); ?></p>
+                            <p style="margin:2px 0 0; color:#64748b; font-size:13px;"><i class="fa-solid fa-location-dot"></i> <?php echo htmlspecialchars($prof['region'] . ' • ' . $prof['zone_woreda'] . ' • ' . $prof['kebele_town']); ?></p>
+                        </div>
                     </div>
 
-                    <form action="?page=dashboard" method="POST" style="margin-top:24px; padding:16px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; max-width:520px;">
+                    <form action="?page=school_profile" method="POST" enctype="multipart/form-data">
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                        <h4 style="margin-bottom:12px; color:#0f2942;"><i class="fa-solid fa-lock"></i> Jecha Iccitii Jijjiiri (Change My Password)</h4>
+                        <input type="hidden" name="existing_logo" value="<?php echo htmlspecialchars($prof['school_logo'] ?? ''); ?>">
+                        
+                        <h3 style="color:#0f2942; margin-bottom:12px; border-bottom:2px solid #e2e8f0; padding-bottom:6px;">1. Eenyummaa, Daarektara fi Teessoo Mana Barnootaa</h3>
                         <div class="form-grid">
-                            <div class="form-group">
-                                <label class="form-label">Current Password *</label>
-                                <input type="password" name="current_password" class="form-control" required>
-                            </div>
-                            <div class="form-group">
-                                <label class="form-label">New Password *</label>
-                                <input type="password" name="new_own_password" class="form-control" minlength="4" required>
-                            </div>
+                            <div class="form-group"><label class="form-label">Maqaa Mana Barnootaa</label><input type="text" name="school_name" class="form-control" value="<?php echo htmlspecialchars($prof['school_name']); ?>" <?php echo $readonly; ?>></div>
+                            <div class="form-group"><label class="form-label">Maqaa Daarektaraa (Principal Name)</label><input type="text" name="principal_name" class="form-control" placeholder="Maqaa guutuu Daarektaraa" value="<?php echo htmlspecialchars($prof['principal_name']); ?>" <?php echo $readonly; ?>></div>
+                            <?php if ($current_role === 'admin'): ?>
+                            <div class="form-group"><label class="form-label">Logoo / Suuraa Mana Barnootaa (JPG/PNG)</label><input type="file" name="school_logo" class="form-control" accept="image/*" onchange="previewProfileLogo(this)"></div>
+                            <?php endif; ?>
+                            <div class="form-group"><label class="form-label">Naannoo</label><input type="text" name="region" class="form-control" value="<?php echo htmlspecialchars($prof['region']); ?>" <?php echo $readonly; ?>></div>
+                            <div class="form-group"><label class="form-label">Godina / Aanaa</label><input type="text" name="zone_woreda" class="form-control" value="<?php echo htmlspecialchars($prof['zone_woreda']); ?>" <?php echo $readonly; ?>></div>
+                            <div class="form-group"><label class="form-label">Ganda / Magaalaa</label><input type="text" name="kebele_town" class="form-control" value="<?php echo htmlspecialchars($prof['kebele_town']); ?>" <?php echo $readonly; ?>></div>
+                            <div class="form-group"><label class="form-label">Bara Hundeeffama</label><input type="text" name="est_year" class="form-control" value="<?php echo htmlspecialchars($prof['est_year']); ?>" <?php echo $readonly; ?>></div>
+                            <div class="form-group"><label class="form-label">Gosa Mana Barnootaa</label><input type="text" name="school_type" class="form-control" value="<?php echo htmlspecialchars($prof['school_type']); ?>" <?php echo $readonly; ?>></div>
+                            <div class="form-group"><label class="form-label">Afaan Barnootaa</label><input type="text" name="medium" class="form-control" value="<?php echo htmlspecialchars($prof['medium']); ?>" <?php echo $readonly; ?>></div>
+                            <div class="form-group"><label class="form-label">Sadarkaa Barnootaa</label><input type="text" name="grade_level" class="form-control" value="<?php echo htmlspecialchars($prof['grade_level']); ?>" <?php echo $readonly; ?>></div>
+                            <div class="form-group"><label class="form-label">Lakk. Bilbilaa</label><input type="text" name="phone" class="form-control" value="<?php echo htmlspecialchars($prof['phone']); ?>" <?php echo $readonly; ?>></div>
+                            <div class="form-group"><label class="form-label">Koodii Mana Barnootaa</label><input type="text" name="school_code" class="form-control" value="<?php echo htmlspecialchars($prof['school_code']); ?>" <?php echo $readonly; ?>></div>
                         </div>
-                        <button type="submit" name="change_own_password" class="btn-primary-save"><i class="fa-solid fa-key"></i> Update Password</button>
+
+                        <h3 style="color:#0f2942; margin:20px 0 12px; border-bottom:2px solid #e2e8f0; padding-bottom:6px;">2. Tajaajila Bu'uuraa fi Kutaawwan Barnootaa</h3>
+                        <div class="form-grid">
+                            <div class="form-group"><label class="form-label">Daree Barnootaa Idilee</label><input type="text" name="classrooms_info" class="form-control" placeholder="Baay'ina / Haala" value="<?php echo htmlspecialchars($prof['classrooms_info']); ?>" <?php echo $readonly; ?>></div>
+                            <div class="form-group"><label class="form-label">Mana Kitaabaa (Library)</label><input type="text" name="library_info" class="form-control" value="<?php echo htmlspecialchars($prof['library_info']); ?>" <?php echo $readonly; ?>></div>
+                            <div class="form-group"><label class="form-label">Laaboraatoorii Saayinsii</label><input type="text" name="lab_info" class="form-control" value="<?php echo htmlspecialchars($prof['lab_info']); ?>" <?php echo $readonly; ?>></div>
+                            <div class="form-group"><label class="form-label">Kutaa ICT / Kompiitaraa</label><input type="text" name="ict_info" class="form-control" value="<?php echo htmlspecialchars($prof['ict_info']); ?>" <?php echo $readonly; ?>></div>
+                            <div class="form-group"><label class="form-label">Biiroo Bulchiinsaa fi Barsiisotaa</label><input type="text" name="office_info" class="form-control" value="<?php echo htmlspecialchars($prof['office_info']); ?>" <?php echo $readonly; ?>></div>
+                            <div class="form-group"><label class="form-label">Tajaajila Bishaanii</label><input type="text" name="water_info" class="form-control" value="<?php echo htmlspecialchars($prof['water_info']); ?>" <?php echo $readonly; ?>></div>
+                            <div class="form-group"><label class="form-label">Mana Fincaanii (Dhi/Dub)</label><input type="text" name="toilet_info" class="form-control" value="<?php echo htmlspecialchars($prof['toilet_info']); ?>" <?php echo $readonly; ?>></div>
+                            <div class="form-group"><label class="form-label">Humna Elektirikii</label><input type="text" name="electric_info" class="form-control" value="<?php echo htmlspecialchars($prof['electric_info']); ?>" <?php echo $readonly; ?>></div>
+                            <div class="form-group"><label class="form-label">Dirree Ispoortii</label><input type="text" name="sport_info" class="form-control" value="<?php echo htmlspecialchars($prof['sport_info']); ?>" <?php echo $readonly; ?>></div>
+                            <div class="form-group"><label class="form-label">Dallaa Mana Barnootaa</label><input type="text" name="fence_info" class="form-control" value="<?php echo htmlspecialchars($prof['fence_info']); ?>" <?php echo $readonly; ?>></div>
+                        </div>
+
+                        <?php if ($current_role === 'admin'): ?>
+                            <div class="form-actions">
+                                <button type="submit" name="save_school_profile" class="btn-primary-save"><i class="fa-solid fa-floppy-disk"></i> Save School Profile</button>
+                            </div>
+                        <?php endif; ?>
                     </form>
                 </div>
+                <script>
+                function previewProfileLogo(input) {
+                    if (input.files && input.files[0]) {
+                        const reader = new FileReader();
+                        reader.onload = function(e) {
+                            const img = document.getElementById('profileLogoPreview');
+                            const ph = document.getElementById('profileLogoPlaceholder');
+                            img.src = e.target.result;
+                            img.style.display = 'block';
+                            if (ph) ph.style.display = 'none';
+                        };
+                                                reader.readAsDataURL(input.files[0]);
+                    }
+                }
+                </script>
 
-                            <!-- ==================== CLASS ==================== -->
-            <?php elseif ($page == 'class'): ?>
-                <div class="card-banner"><div class="card-banner-title"><i class="fa-solid fa-chalkboard"></i> Dareewwan (Manage Classes)</div></div>
+            <!-- ==================== CLASS ==================== -->
+            <?php elseif ($page == 'class'):
+                $res = $conn->query("SELECT * FROM classes ORDER BY id ASC");
+            ?>
+                <div class="card-banner">
+                    <div class="card-banner-title"><i class="fa-solid fa-chalkboard"></i> Dareewwan (Manage Classes)</div>
+                </div>
                 <div class="card-body">
-                    <?php if(!empty($msg)): ?><div class="alert alert-error"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
                     <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
-                    <form action="?page=class" method="POST">
+                    <?php if(!empty($msg)): ?><div class="alert alert-danger"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
+                    <?php if ($current_role === 'admin'): ?>
+                    <form action="?page=class" method="POST" style="margin-bottom:20px;">
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                         <div class="form-grid">
-                            <div class="form-group"><label class="form-label">Maqaa Daree (Class Name) *</label><input type="text" name="maqaa_daree" class="form-control" placeholder="e.g. Kutaa 9ffaa" required></div>
+                            <div class="form-group">
+                                <label class="form-label">Maqaa Daree (Class Name) *</label>
+                                <input type="text" name="class_name" class="form-control" placeholder="fkn: Grade 9" required>
+                            </div>
                         </div>
-                        <div class="form-actions"><button type="submit" name="submit_class" class="btn-primary-save"><i class="fa-solid fa-floppy-disk"></i> Save Class</button></div>
+                        <button type="submit" name="save_class" class="btn-primary-save"><i class="fa-solid fa-floppy-disk"></i> Save Class</button>
                     </form>
+                    <?php endif; ?>
                     <div class="table-responsive">
                         <table class="data-table">
-                            <thead><tr><th>ID</th><th>Maqaa Daree</th><th>Guyyaa Uumame</th><th>Action</th></tr></thead>
+                            <thead><tr><th>ID</th><th>Maqaa Daree</th><th>Guyyaa Uumame</th><?php if ($current_role === 'admin') echo '<th>Action</th>'; ?></tr></thead>
                             <tbody>
-                                <?php $res = $conn->query("SELECT * FROM classes ORDER BY id ASC");
-                                if ($res) while($r = $res->fetch_assoc()): ?>
+                                <?php if ($res && $res->num_rows > 0): while($r = $res->fetch_assoc()): ?>
                                     <tr>
                                         <td><?php echo (int)$r['id']; ?></td>
-                                        <td><strong><?php echo htmlspecialchars($r['maqaa_daree']); ?></strong></td>
-                                        <td><?php echo htmlspecialchars($r['guyyaa_uumame']); ?></td>
+                                        <td><strong><?php echo htmlspecialchars($r['class_name']); ?></strong></td>
+                                        <td><?php echo htmlspecialchars($r['created_at'] ?? ''); ?></td>
+                                        <?php if ($current_role === 'admin'): ?>
                                         <td>
-                                            <form action="?page=class" method="POST" style="display:inline;" onsubmit="return confirm('Delete class?');">
+                                            <form action="?page=class" method="POST" style="display:inline;" onsubmit="return confirm('Delete this class?');">
                                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                                                 <input type="hidden" name="delete_class_id" value="<?php echo (int)$r['id']; ?>">
-                                                <button type="submit" class="btn-logout" style="border:none; cursor:pointer; padding:5px 10px; font-size:12px;">Delete</button>
+                                                <button type="submit" class="btn-logout" style="border:none; cursor:pointer; padding:5px 10px;">Delete</button>
                                             </form>
                                         </td>
+                                        <?php endif; ?>
                                     </tr>
-                                <?php endwhile; ?>
+                                <?php endwhile; endif; ?>
                             </tbody>
                         </table>
                     </div>
                 </div>
 
             <!-- ==================== SECTION ==================== -->
-            <?php elseif ($page == 'section'): ?>
-                <div class="card-banner"><div class="card-banner-title"><i class="fa-solid fa-users-rectangle"></i> Kutaawwan (Manage Sections)</div></div>
+            <?php elseif ($page == 'section'):
+                $cls_res = $conn->query("SELECT * FROM classes ORDER BY id ASC");
+                $sec_res = $conn->query("SELECT s.*, c.class_name FROM sections s LEFT JOIN classes c ON s.daree_id = c.id ORDER BY s.id ASC");
+            ?>
+                <div class="card-banner">
+                    <div class="card-banner-title"><i class="fa-solid fa-layer-group"></i> Kutaawwan (Manage Sections)</div>
+                </div>
                 <div class="card-body">
-                    <?php if(!empty($msg)): ?><div class="alert alert-error"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
                     <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
-                    <form action="?page=section" method="POST">
+                    <?php if(!empty($msg)): ?><div class="alert alert-danger"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
+                    <?php if ($current_role === 'admin'): ?>
+                    <form action="?page=section" method="POST" style="margin-bottom:20px;">
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                         <div class="form-grid">
                             <div class="form-group">
                                 <label class="form-label">Daree (Class) *</label>
-                                <select name="daree_id" class="form-select" required>
+                                <select name="class_id" class="form-select" required>
                                     <option value="">-- Select Class --</option>
-                                    <?php $c_res = $conn->query("SELECT * FROM classes ORDER BY id ASC");
-                                    if ($c_res) while($c = $c_res->fetch_assoc()): ?>
-                                        <option value="<?php echo (int)$c['id']; ?>"><?php echo htmlspecialchars($c['maqaa_daree']); ?></option>
+                                    <?php if ($cls_res) while($c = $cls_res->fetch_assoc()): ?>
+                                        <option value="<?php echo (int)$c['id']; ?>"><?php echo htmlspecialchars($c['class_name']); ?></option>
                                     <?php endwhile; ?>
                                 </select>
                             </div>
-                            <div class="form-group"><label class="form-label">Maqaa Kutaa (Section) *</label><input type="text" name="maqaa_kutaa" class="form-control" placeholder="e.g. A, B, C" required></div>
-                            <div class="form-group"><label class="form-label">Baay'ina Barataa</label><input type="number" name="baayina_barataa" class="form-control" value="40" min="0"></div>
+                            <div class="form-group">
+                                <label class="form-label">Maqaa Kutaa (Section) *</label>
+                                <input type="text" name="section_name" class="form-control" placeholder="fkn: A, B, Natural, Social" required>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Baay'ina Barataa</label>
+                                <input type="number" name="capacity" class="form-control" value="45">
+                            </div>
                         </div>
-                        <div class="form-actions"><button type="submit" name="submit_section" class="btn-primary-save"><i class="fa-solid fa-floppy-disk"></i> Save Section</button></div>
+                        <button type="submit" name="save_section" class="btn-primary-save"><i class="fa-solid fa-floppy-disk"></i> Save Section</button>
                     </form>
+                    <?php endif; ?>
                     <div class="table-responsive">
                         <table class="data-table">
-                            <thead><tr><th>ID</th><th>Daree</th><th>Maqaa Kutaa</th><th>Baay'ina Barataa</th><th>Action</th></tr></thead>
+                            <thead><tr><th>ID</th><th>Daree</th><th>Maqaa Kutaa</th><th>Baay'ina Barataa</th><?php if ($current_role === 'admin') echo '<th>Action</th>'; ?></tr></thead>
                             <tbody>
-                                <?php $res = $conn->query("SELECT s.*, c.maqaa_daree FROM sections s LEFT JOIN classes c ON s.daree_id = c.id ORDER BY s.id DESC");
-                                if ($res) while($r = $res->fetch_assoc()): ?>
+                                <?php if ($sec_res && $sec_res->num_rows > 0): while($s = $sec_res->fetch_assoc()): ?>
                                     <tr>
-                                        <td><?php echo (int)$r['id']; ?></td>
-                                        <td><?php echo htmlspecialchars($r['maqaa_daree'] ?? '-'); ?></td>
-                                        <td><strong><?php echo htmlspecialchars($r['maqaa_kutaa']); ?></strong></td>
-                                        <td><?php echo (int)$r['baayina_barataa']; ?></td>
+                                        <td><?php echo (int)$s['id']; ?></td>
+                                        <td><?php echo htmlspecialchars($s['class_name'] ?? ''); ?></td>
+                                        <td><strong><?php echo htmlspecialchars($s['maqaa_kutaa'] ?? ''); ?></strong></td>
+                                        <td><?php echo (int)($s['baayina_barataa'] ?? 0); ?></td>
+                                        <?php if ($current_role === 'admin'): ?>
                                         <td>
-                                            <form method="POST" style="display:inline;" onsubmit="return confirm('Delete section?');">
+                                            <form action="?page=section" method="POST" style="display:inline;" onsubmit="return confirm('Delete section?');">
                                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                                <input type="hidden" name="delete_section_id" value="<?php echo (int)$r['id']; ?>">
-                                                <button type="submit" class="btn-logout" style="border:none; cursor:pointer; padding:5px 10px; font-size:12px;">Delete</button>
+                                                <input type="hidden" name="delete_section_id" value="<?php echo (int)$s['id']; ?>">
+                                                <button type="submit" class="btn-logout" style="border:none; cursor:pointer; padding:5px 10px;">Delete</button>
                                             </form>
                                         </td>
+                                        <?php endif; ?>
                                     </tr>
-                                <?php endwhile; ?>
+                                <?php endwhile; endif; ?>
                             </tbody>
                         </table>
                     </div>
                 </div>
 
-                      <!-- ==================== SUBJECT ==================== -->
-            <?php elseif ($page == 'subject'): ?>
-                <div class="card-banner"><div class="card-banner-title"><i class="fa-solid fa-book"></i> Gosa Barnootaa (Subjects)</div></div>
+            <!-- ==================== SUBJECT ==================== -->
+            <?php elseif ($page == 'subject'):
+                $cls_res = $conn->query("SELECT * FROM classes ORDER BY id ASC");
+                $tch_res = $conn->query("SELECT * FROM teachers ORDER BY full_name ASC");
+                $sub_res = $conn->query("SELECT sb.*, c.class_name, t.full_name AS teacher_name FROM subjects sb LEFT JOIN classes c ON sb.class_id = c.id LEFT JOIN teachers t ON sb.teacher_id = t.id ORDER BY sb.id ASC");
+            ?>
+                <div class="card-banner">
+                    <div class="card-banner-title"><i class="fa-solid fa-book"></i> Gosa Barnootaa (Subjects)</div>
+                </div>
                 <div class="card-body">
-                    <?php if(!empty($msg)): ?><div class="alert alert-error"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
                     <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
-                    <form action="?page=subject" method="POST">
+                    <?php if(!empty($msg)): ?><div class="alert alert-danger"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
+                    <?php if ($current_role === 'admin'): ?>
+                    <form action="?page=subject" method="POST" style="margin-bottom:20px;">
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                         <div class="form-grid">
                             <div class="form-group">
                                 <label class="form-label">Daree (Class) *</label>
-                                <select name="daree_id" class="form-select" required>
+                                <select name="class_id" class="form-select" required>
                                     <option value="">-- Select Class --</option>
-                                    <?php $c_res = $conn->query("SELECT * FROM classes ORDER BY id ASC");
-                                    if ($c_res) while($c = $c_res->fetch_assoc()): ?>
-                                        <option value="<?php echo (int)$c['id']; ?>"><?php echo htmlspecialchars($c['maqaa_daree']); ?></option>
+                                    <?php if ($cls_res) while($c = $cls_res->fetch_assoc()): ?>
+                                        <option value="<?php echo (int)$c['id']; ?>"><?php echo htmlspecialchars($c['class_name']); ?></option>
                                     <?php endwhile; ?>
                                 </select>
                             </div>
-                            <div class="form-group"><label class="form-label">Maqaa Gosa Barnootaa *</label><input type="text" name="maqaa_gosa_barnootaa" class="form-control" required></div>
+                            <div class="form-group">
+                                <label class="form-label">Maqaa Gosa Barnootaa *</label>
+                                <input type="text" name="subject_name" class="form-control" placeholder="fkn: Mathematics" required>
+                            </div>
                             <div class="form-group">
                                 <label class="form-label">Barsiisaa (Teacher)</label>
-                                <select name="barsiisaa_id" class="form-select">
+                                <select name="teacher_id" class="form-select">
                                     <option value="">-- Optional --</option>
-                                    <?php $t_res = $conn->query("SELECT id, maqaa_barsiisaa FROM teachers ORDER BY maqaa_barsiisaa ASC");
-                                    if ($t_res) while($t = $t_res->fetch_assoc()): ?>
-                                        <option value="<?php echo (int)$t['id']; ?>"><?php echo htmlspecialchars($t['maqaa_barsiisaa']); ?></option>
+                                    <?php if ($tch_res) while($t = $tch_res->fetch_assoc()): ?>
+                                        <option value="<?php echo (int)$t['id']; ?>"><?php echo htmlspecialchars($t['full_name']); ?></option>
                                     <?php endwhile; ?>
                                 </select>
                             </div>
                         </div>
-                        <div class="form-actions"><button type="submit" name="submit_subject" class="btn-primary-save"><i class="fa-solid fa-floppy-disk"></i> Save Subject</button></div>
+                        <button type="submit" name="save_subject" class="btn-primary-save"><i class="fa-solid fa-floppy-disk"></i> Save Subject</button>
                     </form>
+                    <?php endif; ?>
                     <div class="table-responsive">
                         <table class="data-table">
-                            <thead><tr><th>ID</th><th>Daree</th><th>Gosa Barnootaa</th><th>Barsiisaa</th><th>Action</th></tr></thead>
+                            <thead><tr><th>ID</th><th>Daree</th><th>Gosa Barnootaa</th><th>Barsiisaa</th><?php if ($current_role === 'admin') echo '<th>Action</th>'; ?></tr></thead>
                             <tbody>
-                                <?php $res = $conn->query("SELECT sub.*, c.maqaa_daree, t.maqaa_barsiisaa FROM subjects sub LEFT JOIN classes c ON sub.daree_id = c.id LEFT JOIN teachers t ON sub.barsiisaa_id = t.id ORDER BY sub.id DESC");
-                                if ($res) while($r = $res->fetch_assoc()): ?>
+                                <?php if ($sub_res && $sub_res->num_rows > 0): while($sb = $sub_res->fetch_assoc()): ?>
                                     <tr>
-                                        <td><?php echo (int)$r['id']; ?></td>
-                                        <td><?php echo htmlspecialchars($r['maqaa_daree'] ?? '-'); ?></td>
-                                        <td><strong><?php echo htmlspecialchars($r['maqaa_gosa_barnootaa']); ?></strong></td>
-                                        <td><?php echo htmlspecialchars($r['maqaa_barsiisaa'] ?? 'Unassigned'); ?></td>
+                                        <td><?php echo (int)$sb['id']; ?></td>
+                                        <td><?php echo htmlspecialchars($sb['class_name'] ?? ''); ?></td>
+                                        <td><strong><?php echo htmlspecialchars($sb['subject_name']); ?></strong></td>
+                                        <td><?php echo htmlspecialchars($sb['teacher_name'] ?? '-'); ?></td>
+                                        <?php if ($current_role === 'admin'): ?>
                                         <td>
                                             <form action="?page=subject" method="POST" style="display:inline;" onsubmit="return confirm('Delete subject?');">
                                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                                <input type="hidden" name="delete_subject_id" value="<?php echo (int)$r['id']; ?>">
-                                                <button type="submit" class="btn-logout" style="border:none; cursor:pointer; padding:5px 10px; font-size:12px;">Delete</button>
+                                                <input type="hidden" name="delete_subject_id" value="<?php echo (int)$sb['id']; ?>">
+                                                <button type="submit" class="btn-logout" style="border:none; cursor:pointer; padding:5px 10px;">Delete</button>
                                             </form>
                                         </td>
+                                        <?php endif; ?>
                                     </tr>
-                                <?php endwhile; ?>
+                                <?php endwhile; endif; ?>
                             </tbody>
                         </table>
                     </div>
                 </div>
 
             <!-- ==================== STUDENT FORM ==================== -->
-<?php elseif ($page == 'student_form'): ?>
-    <div class="card-banner">
-        <div class="card-banner-title"><i class="fa-solid fa-users"></i> Student Registration Form</div>
-        <div class="card-banner-tagline">Learn &bull; Grow &bull; Excel</div>
-    </div>
-    <div class="card-body">
-        <?php if(!empty($msg)): ?><div class="alert alert-error"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
-        <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
-
-        <form action="?page=student_form" method="POST">
-            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-            <div class="form-grid-2col">
-                <div class="form-group">
-                    <label class="form-label"><i class="fa-solid fa-graduation-cap"></i> Class *</label>
-                    <select name="daree_id" class="form-select" required>
-                        <option value="">Select Class</option>
-                        <?php $c_res = $conn->query("SELECT * FROM classes ORDER BY id ASC");
-                        if ($c_res) while($c = $c_res->fetch_assoc()): ?>
-                            <option value="<?php echo (int)$c['id']; ?>"><?php echo htmlspecialchars($c['maqaa_daree']); ?></option>
-                        <?php endwhile; ?>
-                    </select>
+            <?php elseif ($page == 'student_form'):
+                $cls_res = $conn->query("SELECT * FROM classes ORDER BY id ASC");
+                $sec_res = $conn->query("SELECT DISTINCT maqaa_kutaa FROM sections WHERE maqaa_kutaa != '' ORDER BY maqaa_kutaa ASC");
+            ?>
+                <div class="card-banner">
+                    <div class="card-banner-title"><i class="fa-solid fa-user-plus"></i> Student Registration Form</div>
+                    <div class="card-banner-tagline">Learn • Grow • Excel</div>
                 </div>
-
-                <div class="form-group">
-                    <label class="form-label"><i class="fa-solid fa-users-rectangle"></i> Stream / Section</label>
-                    <select name="kutaa_id" class="form-select">
-                        <option value="0">Select Stream</option>
-                        <?php $s_res = $conn->query("SELECT s.*, c.maqaa_daree FROM sections s LEFT JOIN classes c ON s.daree_id = c.id ORDER BY s.id ASC");
-                        if ($s_res) while($s = $s_res->fetch_assoc()): ?>
-                            <option value="<?php echo (int)$s['id']; ?>"><?php echo htmlspecialchars(($s['maqaa_daree'] ?? '') . ' - ' . $s['maqaa_kutaa']); ?></option>
-                        <?php endwhile; ?>
-                    </select>
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label"><i class="fa-solid fa-id-card"></i> Student ID</label>
-                    <input type="text" name="id_nambarii" class="form-control" placeholder="Enter Student ID">
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label"><i class="fa-solid fa-user"></i> First Name *</label>
-                    <input type="text" name="first_name" class="form-control" placeholder="Enter First Name" required>
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label"><i class="fa-solid fa-user"></i> Last Name *</label>
-                    <input type="text" name="last_name" class="form-control" placeholder="Enter Last Name" required>
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label"><i class="fa-solid fa-venus-mars"></i> Gender</label>
-                    <select name="saala" class="form-select">
-                        <option value="Dhiira">Male (Dhiira)</option>
-                        <option value="Dubartii">Female (Dubartii)</option>
-                    </select>
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label"><i class="fa-solid fa-star"></i> FAN</label>
-                    <input type="text" name="fan_number" class="form-control" maxlength="16" pattern="\d{16}" placeholder="Enter 16-digit FAN">
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label"><i class="fa-solid fa-location-dot"></i> Address</label>
-                    <input type="text" name="teessoo" class="form-control" placeholder="Enter Address...">
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label"><i class="fa-solid fa-user-shield"></i> Maqaa Wabii (Guardian Name)</label>
-                    <input type="text" name="maqaa_wabii" class="form-control" placeholder="Enter Guardian Name">
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label"><i class="fa-solid fa-phone"></i> Bilbila Wabii (Guardian Phone)</label>
-                    <input type="text" name="bilbila_wabii" class="form-control" placeholder="09...">
-                </div>
-            </div>
-
-            <div class="form-actions-2col">
-                <button type="submit" name="submit_student" class="btn-save-wide"><i class="fa-solid fa-floppy-disk"></i> Save Student</button>
-                <button type="reset" class="btn-reset-wide"><i class="fa-solid fa-rotate-right"></i> Reset</button>
-            </div>
-        </form>
-    </div>
-
-                       <!-- ==================== STUDENT LIST ==================== -->
-            <?php elseif ($page == 'student_list'): ?>
-                <div class="card-banner"><div class="card-banner-title"><i class="fa-solid fa-user-graduate"></i> Tarree Barattootaa (Students List)</div></div>
                 <div class="card-body">
                     <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
-                    <div class="table-responsive">
-                        <table class="data-table">
-                            <thead>
-                                <tr>
-                                    <th>DB ID</th>
-                                    <th>Student ID</th>
-                                    <th>FAN Number</th>
-                                    <th>Maqaa Barataa</th>
-                                    <th>Saala</th>
-                                    <th>Bilbila</th>
-                                    <th>Maqaa Wabii</th>
-                                    <th>Bilbila Wabii</th>
-                                    <th>Action</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php $res = $conn->query("SELECT * FROM students ORDER BY id DESC");
-                                if ($res) while($r = $res->fetch_assoc()):
-                                    $sname = $r['maqaa_barataa'] ?? $r['full_name'] ?? $r['name'] ?? '-';
-                                ?>
-                                    <tr>
-                                        <td><?php echo (int)$r['id']; ?></td>
-                                        <td><?php echo htmlspecialchars($r['id_nambarii'] ?? '-'); ?></td>
-                                        <td><?php echo htmlspecialchars(!empty($r['fan_number']) ? $r['fan_number'] : '-'); ?></td>
-                                        <td><strong><?php echo htmlspecialchars($sname); ?></strong></td>
-                                        <td><?php echo htmlspecialchars($r['saala'] ?? '-'); ?></td>
-                                        <td><?php echo htmlspecialchars($r['bilbila'] ?? $r['phone'] ?? '-'); ?></td>
-                                        <td><?php echo htmlspecialchars(!empty($r['maqaa_wabii']) ? $r['maqaa_wabii'] : '-'); ?></td>
-                                        <td><?php echo htmlspecialchars(!empty($r['bilbila_wabii']) ? $r['bilbila_wabii'] : '-'); ?></td>
-                                        <td>
-                                            <?php if ($current_role === 'admin'): ?>
-                                            <form method="POST" style="display:inline;" onsubmit="return confirm('Delete student?');">
-                                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                                <input type="hidden" name="delete_student_id" value="<?php echo (int)$r['id']; ?>">
-                                                <button type="submit" class="btn-logout" style="border:none; cursor:pointer; padding:5px 10px; font-size:12px;">Delete</button>
-                                            </form>
-                                            <?php endif; ?>
-                                        </td>
-                                    </tr>
-                                <?php endwhile; ?>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                        <!-- ==================== TEACHER FORM ==================== -->
-            <?php elseif ($page == 'teacher_form'): ?>
-                <div class="card-banner"><div class="card-banner-title"><i class="fa-solid fa-user-tie"></i> Galmee Barsiisaa (Add Teacher)</div></div>
-                <div class="card-body">
-                    <?php if(!empty($msg)): ?><div class="alert alert-error"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
-                    <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
-                    <form action="?page=teacher_form" method="POST">
+                    <?php if(!empty($msg)): ?><div class="alert alert-danger"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
+                    <form action="?page=student_form" method="POST">
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                         <div class="form-grid">
                             <div class="form-group">
-                                <label class="form-label">ID Nambarii (Teacher ID) *</label>
-                                <input type="text" name="id_nambarii" class="form-control" placeholder="e.g. TCH-001" required>
-                            </div>
-                            <div class="form-group">
-                                <label class="form-label">Maqaa Barsiisaa (Full Name) *</label>
-                                <input type="text" name="maqaa_barsiisaa" class="form-control" required>
-                            </div>
-                            <div class="form-group">
-                                <label class="form-label">Saala (Gender) *</label>
-                                <select name="saala" class="form-select" required>
-                                    <option value="Dhiira">Dhiira (Male)</option>
-                                    <option value="Dubartii">Dubartii (Female)</option>
+                                <label class="form-label">Class *</label>
+                                <select name="class_id" class="form-select" required>
+                                    <option value="">Select Class</option>
+                                    <?php if ($cls_res) while($c = $cls_res->fetch_assoc()): ?>
+                                        <option value="<?php echo (int)$c['id']; ?>"><?php echo htmlspecialchars($c['class_name']); ?></option>
+                                    <?php endwhile; ?>
                                 </select>
                             </div>
                             <div class="form-group">
-                                <label class="form-label">Gosa Barnootaa (Specialization) *</label>
-                                <input type="text" name="gosa_barnootaa" class="form-control" required>
+                                <label class="form-label">Stream / Section</label>
+                                <select name="stream" class="form-select">
+                                    <option value="">Select Stream</option>
+                                    <?php if ($sec_res && $sec_res->num_rows > 0): while($sc = $sec_res->fetch_assoc()): ?>
+                                        <option value="<?php echo htmlspecialchars($sc['maqaa_kutaa']); ?>"><?php echo htmlspecialchars($sc['maqaa_kutaa']); ?></option>
+                                    <?php endwhile; else: ?>
+                                        <option value="Natural Science">Natural Science</option>
+                                        <option value="Social Science">Social Science</option>
+                                    <?php endif; ?>
+                                </select>
                             </div>
+                            <div class="form-group"><label class="form-label">Student ID</label><input type="text" name="student_id" class="form-control" placeholder="Auto if empty"></div>
+                            <div class="form-group"><label class="form-label">First Name *</label><input type="text" name="first_name" class="form-control" required></div>
+                            <div class="form-group"><label class="form-label">Last Name *</label><input type="text" name="last_name" class="form-control" required></div>
                             <div class="form-group">
-                                <label class="form-label">Bilbila (Phone)</label>
-                                <input type="text" name="bilbila" class="form-control" placeholder="09...">
+                                <label class="form-label">Gender</label>
+                                <select name="gender" class="form-select">
+                                    <option value="Male">Male (Dhiira)</option>
+                                    <option value="Female">Female (Dubartii)</option>
+                                </select>
                             </div>
-                            <div class="form-group">
-                                <label class="form-label">Teessoo (Address)</label>
-                                <input type="text" name="teessoo" class="form-control">
-                            </div>
+                            <div class="form-group"><label class="form-label">FAN</label><input type="text" name="fan_number" class="form-control" maxlength="16" pattern="\d{16}" placeholder="16-digit FAN"></div>
+                            <div class="form-group"><label class="form-label">Address</label><input type="text" name="address" class="form-control"></div>
+                            <div class="form-group"><label class="form-label">Maqaa Wabii (Guardian Name)</label><input type="text" name="maqaa_wabii" class="form-control"></div>
+                            <div class="form-group"><label class="form-label">Bilbila Wabii (Guardian Phone)</label><input type="text" name="bilbila_wabii" class="form-control"></div>
                         </div>
                         <div class="form-actions">
-                            <button type="submit" name="submit_teacher" class="btn-primary-save"><i class="fa-solid fa-floppy-disk"></i> Save Teacher</button>
+                            <button type="submit" name="save_student" class="btn-primary-save"><i class="fa-solid fa-floppy-disk"></i> Save Student</button>
+                            <a href="?page=student_form" class="btn-reset">Reset</a>
                         </div>
                     </form>
                 </div>
 
-            <!-- ==================== TEACHER LIST ==================== -->
-            <?php elseif ($page == 'teacher_list'): ?>
-                <div class="card-banner"><div class="card-banner-title"><i class="fa-solid fa-chalkboard-user"></i> Tarree Barsiisotaa (Teachers List)</div></div>
+            <!-- ==================== STUDENT LIST ==================== -->
+            <?php elseif ($page == 'student_list'):
+                $stu_res = $conn->query("SELECT s.*, c.class_name FROM students s LEFT JOIN classes c ON s.class_id = c.id ORDER BY s.id DESC");
+            ?>
+                <div class="card-banner">
+                    <div class="card-banner-title"><i class="fa-solid fa-users"></i> Tarree Barattootaa (Students List)</div>
+                </div>
                 <div class="card-body">
                     <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
                     <div class="table-responsive">
                         <table class="data-table">
-                            <thead>
-                                <tr>
-                                    <th>ID Nambarii</th>
-                                    <th>Maqaa Barsiisaa</th>
-                                    <th>Saala</th>
-                                    <th>Gosa Barnootaa</th>
-                                    <th>Bilbila</th>
-                                    <th>Teessoo</th>
-                                    <th>Action</th>
-                                </tr>
-                            </thead>
+                            <thead><tr><th>DB ID</th><th>Student ID</th><th>FAN Number</th><th>Maqaa Barataa</th><th>Saala</th><th>Daree / Kutaa</th><th>Maqaa Wabii</th><th>Bilbila Wabii</th><?php if ($current_role === 'admin') echo '<th>Action</th>'; ?></tr></thead>
                             <tbody>
-                                <?php $res = $conn->query("SELECT * FROM teachers ORDER BY id DESC");
-                                if ($res) while($r = $res->fetch_assoc()): ?>
+                                <?php if ($stu_res && $stu_res->num_rows > 0): while($st = $stu_res->fetch_assoc()): ?>
                                     <tr>
-                                        <td><?php echo htmlspecialchars($r['id_nambarii']); ?></td>
-                                        <td><strong><?php echo htmlspecialchars($r['maqaa_barsiisaa']); ?></strong></td>
-                                        <td><?php echo htmlspecialchars($r['saala']); ?></td>
-                                        <td><?php echo htmlspecialchars($r['gosa_barnootaa']); ?></td>
-                                        <td><?php echo htmlspecialchars($r['bilbila'] ?? '-'); ?></td>
-                                        <td><?php echo htmlspecialchars($r['teessoo'] ?? '-'); ?></td>
+                                        <td><?php echo (int)$st['id']; ?></td>
+                                        <td><strong><?php echo htmlspecialchars($st['student_id']); ?></strong></td>
+                                        <td><?php echo htmlspecialchars($st['fan_number'] ?? '-'); ?></td>
+                                        <td><?php echo htmlspecialchars($st['first_name'] . ' ' . $st['last_name']); ?></td>
+                                        <td><?php echo htmlspecialchars($st['gender']); ?></td>
+                                        <td><?php echo htmlspecialchars(($st['class_name'] ?? '-') . ($st['section_name'] ? ' - ' . $st['section_name'] : '')); ?></td>
+                                        <td><?php echo htmlspecialchars($st['maqaa_wabii'] ?? '-'); ?></td>
+                                        <td><?php echo htmlspecialchars($st['bilbila_wabii'] ?? ($st['phone'] ?? '-')); ?></td>
+                                        <?php if ($current_role === 'admin'): ?>
                                         <td>
-                                            <?php if ($current_role === 'admin'): ?>
-                                                <form action="?page=teacher_list" method="POST" style="display:inline;" onsubmit="return confirm('Delete teacher?');">
-                                                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                                    <input type="hidden" name="delete_teacher_id" value="<?php echo (int)$r['id']; ?>">
-                                                    <button type="submit" class="btn-logout" style="border:none; cursor:pointer; padding:5px 10px; font-size:12px;">Delete</button>
-                                                </form>
-                                            <?php endif; ?>
+                                            <form action="?page=student_list" method="POST" style="display:inline;" onsubmit="return confirm('Delete student?');">
+                                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                                                <input type="hidden" name="delete_student_id" value="<?php echo (int)$st['id']; ?>">
+                                                <button type="submit" class="btn-logout" style="border:none; cursor:pointer; padding:5px 10px;">Delete</button>
+                                            </form>
                                         </td>
+                                        <?php endif; ?>
                                     </tr>
-                                <?php endwhile; ?>
+                                <?php endwhile; endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            <!-- ==================== TEACHER FORM ==================== -->
+            <?php elseif ($page == 'teacher_form'): ?>
+                <div class="card-banner">
+                    <div class="card-banner-title"><i class="fa-solid fa-chalkboard-user"></i> Galmee Barsiisaa (Add Teacher)</div>
+                </div>
+                <div class="card-body">
+                    <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
+                    <?php if(!empty($msg)): ?><div class="alert alert-danger"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
+                    <form action="?page=teacher_form" method="POST">
+                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                        <div class="form-grid">
+                            <div class="form-group"><label class="form-label">ID Nambarii (Teacher ID) *</label><input type="text" name="teacher_id" class="form-control" required></div>
+                            <div class="form-group"><label class="form-label">Maqaa Barsiisaa (Full Name) *</label><input type="text" name="full_name" class="form-control" required></div>
+                            <div class="form-group">
+                                <label class="form-label">Saala (Gender) *</label>
+                                <select name="gender" class="form-select">
+                                    <option value="Male">Dhiira (Male)</option>
+                                    <option value="Female">Dubartii (Female)</option>
+                                </select>
+                            </div>
+                            <div class="form-group"><label class="form-label">Gosa Barnootaa (Specialization) *</label><input type="text" name="subject" class="form-control" required></div>
+                            <div class="form-group"><label class="form-label">Bilbila (Phone)</label><input type="text" name="phone" class="form-control"></div>
+                            <div class="form-group"><label class="form-label">Teessoo (Address)</label><input type="text" name="address" class="form-control"></div>
+                        </div>
+                        <div class="form-actions"><button type="submit" name="save_teacher" class="btn-primary-save"><i class="fa-solid fa-floppy-disk"></i> Save Teacher</button></div>
+                    </form>
+                </div>
+
+            <!-- ==================== TEACHER LIST ==================== -->
+            <?php elseif ($page == 'teacher_list'):
+                $tch_res = $conn->query("SELECT * FROM teachers ORDER BY id DESC");
+            ?>
+                <div class="card-banner">
+                    <div class="card-banner-title"><i class="fa-solid fa-user-tie"></i> Tarree Barsiisotaa (Teachers List)</div>
+                </div>
+                <div class="card-body">
+                    <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
+                    <div class="table-responsive">
+                        <table class="data-table">
+                            <thead><tr><th>ID Nambarii</th><th>Maqaa Barsiisaa</th><th>Saala</th><th>Gosa Barnootaa</th><th>Bilbila</th><th>Teessoo</th><?php if ($current_role === 'admin') echo '<th>Action</th>'; ?></tr></thead>
+                            <tbody>
+                                <?php if ($tch_res && $tch_res->num_rows > 0): while($t = $tch_res->fetch_assoc()): ?>
+                                    <tr>
+                                        <td><strong><?php echo htmlspecialchars($t['teacher_id']); ?></strong></td>
+                                        <td><?php echo htmlspecialchars($t['full_name']); ?></td>
+                                        <td><?php echo htmlspecialchars($t['gender']); ?></td>
+                                        <td><?php echo htmlspecialchars($t['subject']); ?></td>
+                                        <td><?php echo htmlspecialchars($t['phone'] ?? '-'); ?></td>
+                                        <td><?php echo htmlspecialchars($t['address'] ?? '-'); ?></td>
+                                        <?php if ($current_role === 'admin'): ?>
+                                        <td>
+                                            <form action="?page=teacher_list" method="POST" style="display:inline;" onsubmit="return confirm('Delete teacher?');">
+                                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                                                <input type="hidden" name="delete_teacher_id" value="<?php echo (int)$t['id']; ?>">
+                                                <button type="submit" class="btn-logout" style="border:none; cursor:pointer; padding:5px 10px;">Delete</button>
+                                            </form>
+                                        </td>
+                                        <?php endif; ?>
+                                    </tr>
+                                <?php endwhile; endif; ?>
                             </tbody>
                         </table>
                     </div>
                 </div>
 
             <!-- ==================== ATTENDANCE ==================== -->
-            <?php elseif ($page == 'attendance'): ?>
-                <div class="card-banner"><div class="card-banner-title"><i class="fa-solid fa-clipboard-user"></i> Hirmaannaa Barattootaa (Attendance)</div></div>
+            <?php elseif ($page == 'attendance'):
+                $sel_date = $_GET['att_date'] ?? date('Y-m-d');
+                $stu_res = $conn->query("SELECT s.id, s.student_id, s.first_name, s.last_name, c.class_name, a.status FROM students s LEFT JOIN classes c ON s.class_id = c.id LEFT JOIN attendance a ON a.student_id = s.id AND a.att_date = '" . $conn->real_escape_string($sel_date) . "' ORDER BY s.id ASC");
+            ?>
+                <div class="card-banner">
+                    <div class="card-banner-title"><i class="fa-solid fa-clipboard-user"></i> Hirmaannaa Barattootaa (Attendance)</div>
+                </div>
                 <div class="card-body">
                     <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
-                    <?php $att_date = $_GET['guyyaa'] ?? date('Y-m-d'); ?>
-                    <form method="GET" style="margin-bottom:18px; display:flex; gap:10px; align-items:end;">
+                    <form method="GET" style="margin-bottom:16px; display:flex; gap:10px; align-items:flex-end;">
                         <input type="hidden" name="page" value="attendance">
-                        <div class="form-group" style="margin:0;">
-                            <label class="form-label">Guyyaa (Date)</label>
-                            <input type="date" name="guyyaa" class="form-control" value="<?php echo htmlspecialchars($att_date); ?>">
-                        </div>
+                        <div><label class="form-label">Guyyaa (Date)</label><input type="date" name="att_date" class="form-control" value="<?php echo htmlspecialchars($sel_date); ?>"></div>
                         <button type="submit" class="btn-primary-save">Filter Date</button>
                     </form>
-                    <form action="?page=attendance&guyyaa=<?php echo urlencode($att_date); ?>" method="POST">
+                    <form action="?page=attendance&att_date=<?php echo urlencode($sel_date); ?>" method="POST">
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                        <input type="hidden" name="guyyaa" value="<?php echo htmlspecialchars($att_date); ?>">
+                        <input type="hidden" name="att_date" value="<?php echo htmlspecialchars($sel_date); ?>">
                         <div class="table-responsive">
                             <table class="data-table">
-                                <thead><tr><th>ID</th><th>Barataa (Student)</th><th>Haala Hirmaannaa (Status)</th></tr></thead>
+                                <thead><tr><th>Student ID</th><th>Barataa (Student)</th><th>Daree</th><th>Haala Hirmaannaa (Status)</th></tr></thead>
                                 <tbody>
-                                    <?php
-                                    $att_map = [];
-                                    $a_stmt = $conn->prepare("SELECT barataa_id, haala_hirmaannaa FROM attendance WHERE guyyaa = ?");
-                                    $a_stmt->bind_param("s", $att_date);
-                                    $a_stmt->execute();
-                                    $a_res = $a_stmt->get_result();
-                                    while ($ar = $a_res->fetch_assoc()) $att_map[$ar['barataa_id']] = $ar['haala_hirmaannaa'];
-                                    $a_stmt->close();
-
-                                    $st_res = $conn->query("SELECT * FROM students ORDER BY id ASC");
-                                    if ($st_res) while($st = $st_res->fetch_assoc()):
-                                        $sid = (int)$st['id'];
-                                        $sname = $st['maqaa_barataa'] ?? $st['full_name'] ?? $st['name'] ?? ('Student #'.$sid);
-                                        $cur = $att_map[$sid] ?? 'Argame';
-                                    ?>
-                                    <tr>
-                                        <td><?php echo $sid; ?></td>
-                                        <td><strong><?php echo htmlspecialchars($sname); ?></strong></td>
-                                        <td>
-                                            <label style="margin-right:12px;"><input type="radio" name="status[<?php echo $sid; ?>]" value="Argame" <?php if($cur=='Argame') echo 'checked'; ?>> Argame</label>
-                                            <label style="margin-right:12px;"><input type="radio" name="status[<?php echo $sid; ?>]" value="Hafe" <?php if($cur=='Hafe') echo 'checked'; ?>> Hafe</label>
-                                            <label><input type="radio" name="status[<?php echo $sid; ?>]" value="Eeyyamame" <?php if($cur=='Eeyyamame') echo 'checked'; ?>> Eeyyamame</label>
-                                        </td>
-                                    </tr>
-                                    <?php endwhile; ?>
+                                    <?php if ($stu_res && $stu_res->num_rows > 0): while($st = $stu_res->fetch_assoc()): $cur_st = $st['status'] ?? 'Present'; ?>
+                                        <tr>
+                                            <td><?php echo htmlspecialchars($st['student_id']); ?></td>
+                                            <td><strong><?php echo htmlspecialchars($st['first_name'] . ' ' . $st['last_name']); ?></strong></td>
+                                            <td><?php echo htmlspecialchars($st['class_name'] ?? '-'); ?></td>
+                                            <td>
+                                                <select name="status[<?php echo (int)$st['id']; ?>]" class="form-select" style="width:150px;">
+                                                    <option value="Present" <?php if($cur_st==='Present') echo 'selected'; ?>>Present</option>
+                                                    <option value="Absent" <?php if($cur_st==='Absent') echo 'selected'; ?>>Absent</option>
+                                                    <option value="Late" <?php if($cur_st==='Late') echo 'selected'; ?>>Late</option>
+                                                </select>
+                                            </td>
+                                        </tr>
+                                    <?php endwhile; endif; ?>
                                 </tbody>
                             </table>
                         </div>
-                        <div class="form-actions"><button type="submit" name="submit_attendance" class="btn-primary-save"><i class="fa-solid fa-check"></i> Save Attendance</button></div>
+                        <div class="form-actions"><button type="submit" name="save_attendance" class="btn-primary-save"><i class="fa-solid fa-floppy-disk"></i> Save Attendance</button></div>
                     </form>
                 </div>
 
             <!-- ==================== EXAMS ==================== -->
-            <?php elseif ($page == 'exams'): ?>
-                <div class="card-banner"><div class="card-banner-title"><i class="fa-solid fa-file-pen"></i> Qormaata (Manage Exams)</div></div>
+            <?php elseif ($page == 'exams'):
+                $ex_res = $conn->query("SELECT * FROM exams ORDER BY id DESC");
+            ?>
+                <div class="card-banner">
+                    <div class="card-banner-title"><i class="fa-solid fa-file-pen"></i> Qormaata (Manage Exams)</div>
+                </div>
                 <div class="card-body">
-                    <?php if(!empty($msg)): ?><div class="alert alert-error"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
                     <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
-                    <form action="?page=exams" method="POST">
+                    <form action="?page=exams" method="POST" style="margin-bottom:20px;">
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                         <div class="form-grid">
-                            <div class="form-group"><label class="form-label">Maqaa Qormaataa *</label><input type="text" name="maqaa_qormaataa" class="form-control" required></div>
+                            <div class="form-group"><label class="form-label">Maqaa Qormaataa *</label><input type="text" name="exam_name" class="form-control" placeholder="fkn: Mid-Exam, Final Exam" required></div>
                             <div class="form-group">
                                 <label class="form-label">Semisteera *</label>
-                                <select name="semisteera" class="form-select"><option value="Semisteera 1ffaa">Semisteera 1ffaa</option><option value="Semisteera 2ffaa">Semisteera 2ffaa</option></select>
+                                <select name="term" class="form-select" required>
+                                    <option value="Semisteera 1ffaa">Semisteera 1ffaa</option>
+                                    <option value="Semisteera 2ffaa">Semisteera 2ffaa</option>
+                                </select>
                             </div>
-                            <div class="form-group"><label class="form-label">Bara Barnootaa *</label><input type="text" name="bara_barnootaa" class="form-control" value="<?php echo htmlspecialchars($academic_year); ?>" required></div>
-                            <div class="form-group"><label class="form-label">Guyyaa Jalqabaa *</label><input type="date" name="guyyaa_jalqaba" class="form-control" required></div>
-                            <div class="form-group"><label class="form-label">Guyyaa Xumuraa *</label><input type="date" name="guyyaa_xumura" class="form-control" required></div>
-                            <div class="form-group"><label class="form-label">Yeroo (Minutes) *</label><input type="number" name="yeroo_daqiiqaa" class="form-control" value="30" min="1" required></div>
+                            <div class="form-group"><label class="form-label">Bara Barnootaa *</label><input type="text" name="academic_year" class="form-control" value="<?php echo htmlspecialchars($academic_year); ?>" required></div>
+                            <div class="form-group"><label class="form-label">Guyyaa Jalqabaa *</label><input type="date" name="start_date" class="form-control" value="<?php echo date('Y-m-d'); ?>" required></div>
+                            <div class="form-group"><label class="form-label">Guyyaa Xumuraa *</label><input type="date" name="end_date" class="form-control" value="<?php echo date('Y-m-d'); ?>" required></div>
+                            <div class="form-group"><label class="form-label">Yeroo (Minutes) *</label><input type="number" name="duration_mins" class="form-control" value="60" required></div>
                         </div>
-                        <div class="form-actions"><button type="submit" name="submit_exam" class="btn-primary-save"><i class="fa-solid fa-floppy-disk"></i> Save Exam</button></div>
+                        <div class="form-actions"><button type="submit" name="save_exam" class="btn-primary-save"><i class="fa-solid fa-floppy-disk"></i> Save Exam</button></div>
                     </form>
                     <div class="table-responsive">
                         <table class="data-table">
                             <thead><tr><th>ID</th><th>Maqaa Qormaataa</th><th>Semisteera</th><th>Yeroo</th><th>Jalqaba - Xumura</th><th>Action</th></tr></thead>
                             <tbody>
-                                <?php $res = $conn->query("SELECT * FROM exams ORDER BY id DESC");
-                                if ($res) while($r = $res->fetch_assoc()): ?>
+                                <?php if ($ex_res && $ex_res->num_rows > 0): while($ex = $ex_res->fetch_assoc()): ?>
                                     <tr>
-                                        <td><?php echo (int)$r['id']; ?></td>
-                                        <td><strong><?php echo htmlspecialchars($r['maqaa_qormaataa']); ?></strong></td>
-                                        <td><?php echo htmlspecialchars($r['semisteera']); ?></td>
-                                        <td><?php echo (int)($r['yeroo_daqiiqaa'] ?? 30); ?> min</td>
-                                        <td><?php echo htmlspecialchars($r['guyyaa_jalqaba'] . ' → ' . $r['guyyaa_xumura']); ?></td>
+                                        <td><?php echo (int)$ex['id']; ?></td>
+                                        <td><strong><?php echo htmlspecialchars($ex['exam_name']); ?></strong></td>
+                                        <td><?php echo htmlspecialchars($ex['term']); ?></td>
+                                        <td><?php echo (int)$ex['duration_mins']; ?> min</td>
+                                        <td><?php echo htmlspecialchars($ex['start_date'] . ' - ' . $ex['end_date']); ?></td>
                                         <td>
-                                            <?php if ($current_role === 'admin'): ?>
-                                            <form method="POST" style="display:inline;" onsubmit="return confirm('Delete exam?');">
+                                            <form action="?page=exams" method="POST" style="display:inline;" onsubmit="return confirm('Delete exam?');">
                                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                                <input type="hidden" name="delete_exam_id" value="<?php echo (int)$r['id']; ?>">
-                                                <button type="submit" class="btn-logout" style="border:none; cursor:pointer; padding:5px 10px; font-size:12px;">Delete</button>
+                                                <input type="hidden" name="delete_exam_id" value="<?php echo (int)$ex['id']; ?>">
+                                                <button type="submit" class="btn-logout" style="border:none; cursor:pointer; padding:5px 10px;">Delete</button>
                                             </form>
-                                            <?php endif; ?>
                                         </td>
                                     </tr>
-                                <?php endwhile; ?>
+                                <?php endwhile; endif; ?>
                             </tbody>
                         </table>
                     </div>
                 </div>
             <!-- ==================== ONLINE EXAM ==================== -->
             <?php elseif ($page == 'online_exam'): ?>
-                <div class="card-banner"><div class="card-banner-title"><i class="fa-solid fa-laptop-file"></i> Qormaataa Online (Online Exam)</div></div>
+                <div class="card-banner">
+                    <div class="card-banner-title"><i class="fa-solid fa-laptop-code"></i> Online Exam Portal</div>
+                    <div class="card-banner-tagline">Create, Publish & Take Timed Exams</div>
+                </div>
                 <div class="card-body">
-                    <?php if(!empty($msg)): ?><div class="alert alert-error"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
                     <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
+                    <?php if(!empty($msg)): ?><div class="alert alert-danger"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
 
-                    <?php
-                    $oe_exam = (int)($_GET['qormaataa_id'] ?? 0);
-                    $oe_sub  = (int)($_GET['subject_id'] ?? 0);
-
-                    $exam_minutes = 30;
-                    if ($oe_exam > 0) {
-                        $dur_stmt = $conn->prepare("SELECT yeroo_daqiiqaa FROM exams WHERE id = ?");
-                        $dur_stmt->bind_param("i", $oe_exam);
-                        $dur_stmt->execute();
-                        if ($dur_row = $dur_stmt->get_result()->fetch_assoc()) {
-                            $exam_minutes = max(1, (int)$dur_row['yeroo_daqiiqaa']);
-                        }
-                        $dur_stmt->close();
-                    }
-
-                    $already_submitted = false;
-                    $remaining_seconds = $exam_minutes * 60;
-                    $saved_score       = null;
-
-                    if ($current_role === 'student' && $oe_exam > 0 && $oe_sub > 0 && !empty($_SESSION['linked_id'])) {
-                        $st_id = (int)$_SESSION['linked_id'];
-                        $init_att = $conn->prepare("INSERT IGNORE INTO exam_attempts (qormaataa_id, subject_id, barataa_id) VALUES (?, ?, ?)");
-                        $init_att->bind_param("iii", $oe_exam, $oe_sub, $st_id);
-                        $init_att->execute();
-                        $init_att->close();
-
-                        $get_att = $conn->prepare("SELECT submitted_at, TIMESTAMPDIFF(SECOND, started_at, NOW()) AS elapsed_sec FROM exam_attempts WHERE qormaataa_id = ? AND subject_id = ? AND barataa_id = ?");
-                        $get_att->bind_param("iii", $oe_exam, $oe_sub, $st_id);
-                        $get_att->execute();
-                        $att_info = $get_att->get_result()->fetch_assoc();
-                        $get_att->close();
-
-                        if ($att_info && !empty($att_info['submitted_at'])) {
-                            $already_submitted = true;
-                            $sc_stmt = $conn->prepare("SELECT qabxii FROM marks WHERE qormaataa_id = ? AND subject_id = ? AND barataa_id = ?");
-                            $sc_stmt->bind_param("iii", $oe_exam, $oe_sub, $st_id);
-                            $sc_stmt->execute();
-                            if ($sc_r = $sc_stmt->get_result()->fetch_assoc()) $saved_score = $sc_r['qabxii'];
-                            $sc_stmt->close();
-                        } elseif ($att_info) {
-                            $remaining_seconds = max(0, ($exam_minutes * 60) - (int)$att_info['elapsed_sec']);
-                        }
-                    }
+                    <?php if (in_array($current_role, ['admin', 'teacher'])):
+                        $cls_res = $conn->query("SELECT * FROM classes ORDER BY id ASC");
+                        $sub_res = $conn->query("SELECT DISTINCT subject_name FROM subjects ORDER BY subject_name ASC");
+                        $sec_res = $conn->query("SELECT DISTINCT maqaa_kutaa FROM sections WHERE maqaa_kutaa != '' ORDER BY maqaa_kutaa ASC");
+                        $oe_res  = $conn->query("SELECT oe.*, c.class_name, (SELECT COUNT(*) FROM online_questions q WHERE q.exam_id = oe.id) AS q_count FROM online_exams oe LEFT JOIN classes c ON oe.class_id = c.id ORDER BY oe.id DESC");
                     ?>
-
-                    <form method="GET" style="margin-bottom:20px;">
-                        <input type="hidden" name="page" value="online_exam">
-                        <div class="form-grid">
-                            <div class="form-group">
-                                <label class="form-label">Qormaata (Exam)</label>
-                                <select name="qormaataa_id" class="form-select" required>
-                                    <option value="">-- Select Exam --</option>
-                                    <?php $e_res = $conn->query("SELECT * FROM exams ORDER BY id DESC");
-                                    if ($e_res) while($e = $e_res->fetch_assoc()): ?>
-                                        <option value="<?php echo (int)$e['id']; ?>" <?php if($oe_exam == $e['id']) echo 'selected'; ?>>
-                                            <?php echo htmlspecialchars($e['maqaa_qormaataa'] . ' (' . $e['semisteera'] . ')'); ?>
-                                        </option>
-                                    <?php endwhile; ?>
-                                </select>
+                        <h3 style="color:#0f2942; margin-bottom:10px;">1. Create New Online Exam</h3>
+                        <form action="?page=online_exam" method="POST" style="background:#f8fafc; padding:16px; border:1px solid #cbd5e1; border-radius:8px; margin-bottom:22px;">
+                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                            <div class="form-grid">
+                                <div class="form-group"><label class="form-label">Exam Title *</label><input type="text" name="title" class="form-control" placeholder="fkn: Grade 10 Biology Quiz 1" required></div>
+                                <div class="form-group">
+                                    <label class="form-label">Subject *</label>
+                                    <input type="text" name="subject_name" list="subjList" class="form-control" placeholder="Select or type subject" required>
+                                    <datalist id="subjList">
+                                        <?php if ($sub_res) while($sb = $sub_res->fetch_assoc()): ?>
+                                            <option value="<?php echo htmlspecialchars($sb['subject_name']); ?>">
+                                        <?php endwhile; ?>
+                                    </datalist>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Class *</label>
+                                    <select name="class_id" class="form-select" required>
+                                        <option value="">-- Select Class --</option>
+                                        <?php if ($cls_res) while($c = $cls_res->fetch_assoc()): ?>
+                                            <option value="<?php echo (int)$c['id']; ?>"><?php echo htmlspecialchars($c['class_name']); ?></option>
+                                        <?php endwhile; ?>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Section (Optional)</label>
+                                    <select name="section_name" class="form-select">
+                                        <option value="">All Sections</option>
+                                        <?php if ($sec_res) while($sc = $sec_res->fetch_assoc()): ?>
+                                            <option value="<?php echo htmlspecialchars($sc['maqaa_kutaa']); ?>"><?php echo htmlspecialchars($sc['maqaa_kutaa']); ?></option>
+                                        <?php endwhile; ?>
+                                    </select>
+                                </div>
+                                <div class="form-group"><label class="form-label">Duration (Minutes) *</label><input type="number" name="duration_mins" class="form-control" value="30" min="1" required></div>
                             </div>
-                            <div class="form-group">
-                                <label class="form-label">Gosa Barnootaa (Subject)</label>
-                                <select name="subject_id" class="form-select" required>
-                                    <option value="">-- Select Subject --</option>
-                                    <?php $sb_res = $conn->query("SELECT sub.*, c.maqaa_daree FROM subjects sub LEFT JOIN classes c ON sub.daree_id = c.id ORDER BY sub.id ASC");
-                                    if ($sb_res) while($sb = $sb_res->fetch_assoc()): ?>
-                                        <option value="<?php echo (int)$sb['id']; ?>" <?php if($oe_sub == $sb['id']) echo 'selected'; ?>>
-                                            <?php echo htmlspecialchars($sb['maqaa_gosa_barnootaa'] . ' - ' . ($sb['maqaa_daree'] ?? '')); ?>
-                                        </option>
-                                    <?php endwhile; ?>
-                                </select>
-                            </div>
-                        </div>
-                        <button type="submit" class="btn-primary-save">Open Exam</button>
-                    </form>
+                            <button type="submit" name="create_online_exam" class="btn-primary-save" style="margin-top:12px;"><i class="fa-solid fa-plus"></i> Create Exam</button>
+                        </form>
 
-                    <?php if (in_array($current_role, ['admin', 'teacher']) && $oe_exam > 0 && $oe_sub > 0): ?>
-                        <div class="form-grid" style="margin-bottom:24px;">
-                            <form action="?page=online_exam&qormaataa_id=<?php echo $oe_exam; ?>&subject_id=<?php echo $oe_sub; ?>" method="POST" enctype="multipart/form-data" style="padding:15px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc;">
+                        <?php if (isset($_GET['manage_q'])):
+                            $me_id = (int)$_GET['manage_q'];
+                            $me_info = $conn->query("SELECT * FROM online_exams WHERE id = $me_id")->fetch_assoc();
+                            $mq_res = $conn->query("SELECT * FROM online_questions WHERE exam_id = $me_id ORDER BY id ASC");
+                            if ($me_info):
+                        ?>
+                        <div style="background:#eff6ff; border:1px solid #93c5fd; border-radius:8px; padding:18px; margin-bottom:24px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                                <h3 style="color:#1e3a8a;">Manage Questions: <?php echo htmlspecialchars($me_info['title']); ?></h3>
+                                <a href="?page=online_exam" class="btn-reset" style="padding:6px 12px;">Close</a>
+                            </div>
+                            <form action="?page=online_exam&manage_q=<?php echo $me_id; ?>" method="POST" style="margin-bottom:16px;">
                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                <input type="hidden" name="qormaataa_id" value="<?php echo $oe_exam; ?>">
-                                <input type="hidden" name="subject_id" value="<?php echo $oe_sub; ?>">
-                                <h4 style="margin-bottom:8px;"><i class="fa-solid fa-file-csv"></i> Bulk Upload Questions (CSV)</h4>
-                                <p style="font-size:12px; color:#475569; margin-bottom:10px;">
-                                    <code>Question, A, B, C, D, Answer, Points</code> — <a href="?download_sample_csv=1" style="color:#0284c7; font-weight:600;">Download Sample CSV</a>
-                                </p>
-                                <div class="form-group"><input type="file" name="exam_csv" accept=".csv" class="form-control" required></div>
-                                <button type="submit" name="upload_exam_csv" class="btn-primary-save"><i class="fa-solid fa-upload"></i> Upload CSV</button>
+                                <input type="hidden" name="exam_id" value="<?php echo $me_id; ?>">
+                                <div class="form-group full-width" style="margin-bottom:10px;">
+                                    <label class="form-label">Question Text *</label>
+                                    <textarea name="question_text" class="form-control" rows="2" required></textarea>
+                                </div>
+                                <div class="form-grid">
+                                    <div class="form-group"><label class="form-label">Option A *</label><input type="text" name="option_a" class="form-control" required></div>
+                                    <div class="form-group"><label class="form-label">Option B *</label><input type="text" name="option_b" class="form-control" required></div>
+                                    <div class="form-group"><label class="form-label">Option C *</label><input type="text" name="option_c" class="form-control" required></div>
+                                    <div class="form-group"><label class="form-label">Option D *</label><input type="text" name="option_d" class="form-control" required></div>
+                                    <div class="form-group">
+                                        <label class="form-label">Correct Answer *</label>
+                                        <select name="correct_option" class="form-select">
+                                            <option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group"><label class="form-label">Points *</label><input type="number" name="points" class="form-control" value="1" min="1" required></div>
+                                </div>
+                                <button type="submit" name="add_online_question" class="btn-primary-save" style="margin-top:10px;"><i class="fa-solid fa-plus"></i> Add Question</button>
                             </form>
 
-                            <form action="?page=online_exam&qormaataa_id=<?php echo $oe_exam; ?>&subject_id=<?php echo $oe_sub; ?>" method="POST" enctype="multipart/form-data" style="padding:15px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc;">
+                            <form action="?page=online_exam&manage_q=<?php echo $me_id; ?>" method="POST" enctype="multipart/form-data" style="border-top:1px solid #bfdbfe; padding-top:12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                <input type="hidden" name="qormaataa_id" value="<?php echo $oe_exam; ?>">
-                                <input type="hidden" name="subject_id" value="<?php echo $oe_sub; ?>">
-                                <h4 style="margin-bottom:8px;"><i class="fa-solid fa-file-pdf"></i> Upload Exam Paper (PDF / Word)</h4>
-                                <div class="form-group"><input type="text" name="file_title" class="form-control" placeholder="Title (e.g. Midterm Paper)" required></div>
-                                <div class="form-group"><input type="file" name="exam_doc" accept=".pdf,.doc,.docx" class="form-control" required></div>
-                                <button type="submit" name="upload_exam_doc" class="btn-primary-save"><i class="fa-solid fa-cloud-arrow-up"></i> Upload Document</button>
+                                <input type="hidden" name="exam_id" value="<?php echo $me_id; ?>">
+                                <input type="file" name="csv_file" accept=".csv" required>
+                                <button type="submit" name="import_online_csv" class="btn-primary-save"><i class="fa-solid fa-file-csv"></i> Bulk Import CSV</button>
+                                <a href="index.php?download_sample_csv=1" style="font-size:13px; color:#1d4ed8; font-weight:600;">Download Sample CSV</a>
                             </form>
-                        </div>
-                    <?php endif; ?>
 
-                    <?php if ($oe_exam > 0 && $oe_sub > 0):
-                        $doc_stmt = $conn->prepare("SELECT * FROM exam_files WHERE qormaataa_id = ? AND subject_id = ? ORDER BY id DESC");
-                        $doc_stmt->bind_param("ii", $oe_exam, $oe_sub);
-                        $doc_stmt->execute();
-                        $doc_res = $doc_stmt->get_result();
-                        if ($doc_res->num_rows > 0): ?>
-                            <div style="margin-bottom:20px; padding:14px; border:1px solid #bae6fd; background:#f0f9ff; border-radius:8px;">
-                                <h4 style="margin-bottom:10px; color:#0369a1;"><i class="fa-solid fa-download"></i> Waraqaa Qormaataa (Downloadable Exam Files)</h4>
-                                <?php while($doc = $doc_res->fetch_assoc()): ?>
-                                    <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid #e0f2fe;">
-                                        <strong><?php echo htmlspecialchars($doc['file_title']); ?></strong>
-                                        <div>
-                                            <a href="<?php echo htmlspecialchars($doc['file_path']); ?>" download class="btn-primary-save" style="text-decoration:none; padding:5px 10px; font-size:12.5px;">Download</a>
-                                            <?php if (in_array($current_role, ['admin', 'teacher'])): ?>Delete
-                                                                            <form method="POST" style="display:inline;" onsubmit="return confirm('Delete file?');">
+                            <div class="table-responsive">
+                                <table class="data-table">
+                                    <thead><tr><th>#</th><th>Question</th><th>Options</th><th>Ans</th><th>Pts</th></tr></thead>
+                                    <tbody>
+                                        <?php $qn = 1; if ($mq_res) while($q = $mq_res->fetch_assoc()): ?>
+                                            <tr>
+                                                <td><?php echo $qn++; ?></td>
+                                                <td><?php echo htmlspecialchars($q['question_text']); ?></td>
+                                                <td style="font-size:12.5px;">A: <?php echo htmlspecialchars($q['option_a']); ?> | B: <?php echo htmlspecialchars($q['option_b']); ?> | C: <?php echo htmlspecialchars($q['option_c']); ?> | D: <?php echo htmlspecialchars($q['option_d']); ?></td>
+                                                <td><strong><?php echo htmlspecialchars($q['correct_option']); ?></strong></td>
+                                                <td><?php echo (int)$q['points']; ?></td>
+                                            </tr>
+                                        <?php endwhile; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <?php endif; endif; ?>
+
+                        <h3 style="color:#0f2942; margin-bottom:10px;">2. Online Exams List</h3>
+                        <div class="table-responsive">
+                            <table class="data-table">
+                                <thead><tr><th>Title</th><th>Subject</th><th>Class</th><th>Duration</th><th>Questions</th><th>Status</th><th>Actions</th></tr></thead>
+                                <tbody>
+                                    <?php if ($oe_res && $oe_res->num_rows > 0): while($oe = $oe_res->fetch_assoc()): ?>
+                                        <tr>
+                                            <td><strong><?php echo htmlspecialchars($oe['title']); ?></strong></td>
+                                            <td><?php echo htmlspecialchars($oe['subject_name']); ?></td>
+                                            <td><?php echo htmlspecialchars(($oe['class_name'] ?? '') . ($oe['section_name'] ? ' - ' . $oe['section_name'] : '')); ?></td>
+                                            <td><?php echo (int)$oe['duration_mins']; ?> min</td>
+                                            <td><?php echo (int)$oe['q_count']; ?> Qs</td>
+                                            <td><span style="padding:3px 8px; border-radius:4px; font-size:12px; font-weight:600; background:<?php echo $oe['status']==='Published'?'#dcfce7':'#fef3c7'; ?>; color:<?php echo $oe['status']==='Published'?'#166534':'#92400e'; ?>;"><?php echo htmlspecialchars($oe['status']); ?></span></td>
+                                            <td style="display:flex; gap:6px; flex-wrap:wrap;">
+                                                <a href="?page=online_exam&manage_q=<?php echo (int)$oe['id']; ?>" class="btn-primary-save" style="padding:4px 9px; font-size:12px; text-decoration:none;">Questions</a>
+                                                <form action="?page=online_exam" method="POST" style="display:inline;">
                                                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                                    <input type="hidden" name="delete_exam_file_id" value="<?php echo (int)$doc['id']; ?>">
-                                                    <button type="submit" class="btn-logout" style="border:none; cursor:pointer; padding:5px 10px;">Delete</button>
+                                                    <input type="hidden" name="exam_id" value="<?php echo (int)$oe['id']; ?>">
+                                                    <input type="hidden" name="new_status" value="<?php echo $oe['status']==='Published'?'Draft':'Published'; ?>">
+                                                    <button type="submit" name="toggle_online_exam_status" class="btn-reset" style="padding:4px 9px; font-size:12px; cursor:pointer;"><?php echo $oe['status']==='Published'?'Unpublish':'Publish'; ?></button>
                                                 </form>
-                                            <?php endif; ?>
-                                        </div>
+                                                <form action="?page=online_exam" method="POST" style="display:inline;" onsubmit="return confirm('Delete exam?');">
+                                                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                                                    <input type="hidden" name="delete_online_exam_id" value="<?php echo (int)$oe['id']; ?>">
+                                                    <button type="submit" class="btn-logout" style="border:none; cursor:pointer; padding:4px 9px; font-size:12px;">Delete</button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                    <?php endwhile; endif; ?>
+                                </tbody>
+                            </table>
+                        </div>
+
+                    <?php else:
+                        $stu_id = (int)($_SESSION['linked_id'] ?? 0);
+                        if ($stu_id <= 0) {
+                            $u_row = $conn->query("SELECT id FROM students WHERE student_id = '" . $conn->real_escape_string($_SESSION['username']) . "'")->fetch_assoc();
+                            $stu_id = (int)($u_row['id'] ?? $_SESSION['user_id']);
+                        }
+                        if (isset($_GET['take_exam'])):
+                            $tid = (int)$_GET['take_exam'];
+                            $chk = $conn->query("SELECT id FROM online_exam_results WHERE exam_id = $tid AND student_id = $stu_id");
+                            $ex_info = $conn->query("SELECT * FROM online_exams WHERE id = $tid AND status = 'Published'")->fetch_assoc();
+                            if ($ex_info && (!$chk || $chk->num_rows === 0)):
+                                $qs = $conn->query("SELECT * FROM online_questions WHERE exam_id = $tid ORDER BY id ASC");
+                    ?>
+                            <div style="display:flex; justify-content:space-between; align-items:center; background:#fef2f2; border:1px solid #fecaca; padding:12px 16px; border-radius:8px; margin-bottom:18px;">
+                                <strong><?php echo htmlspecialchars($ex_info['title']); ?> (<?php echo htmlspecialchars($ex_info['subject_name']); ?>)</strong>
+                                <span style="color:#dc2626; font-weight:700; font-size:16px;">Time Left: <span id="examTimer"><?php echo (int)$ex_info['duration_mins']; ?>:00</span></span>
+                            </div>
+                            <form id="studentExamForm" action="?page=online_exam" method="POST">
+                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                                <input type="hidden" name="exam_id" value="<?php echo $tid; ?>">
+                                <?php $num = 1; if ($qs) while($q = $qs->fetch_assoc()): ?>
+                                    <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px; margin-bottom:14px;">
+                                        <p style="font-weight:700; margin-bottom:10px;"><?php echo $num++; ?>. <?php echo htmlspecialchars($q['question_text']); ?> (<?php echo (int)$q['points']; ?> pts)</p>
+                                        <label style="display:block; margin-bottom:6px;"><input type="radio" name="ans[<?php echo (int)$q['id']; ?>]" value="A"> A) <?php echo htmlspecialchars($q['option_a']); ?></label>
+                                        <label style="display:block; margin-bottom:6px;"><input type="radio" name="ans[<?php echo (int)$q['id']; ?>]" value="B"> B) <?php echo htmlspecialchars($q['option_b']); ?></label>
+                                        <label style="display:block; margin-bottom:6px;"><input type="radio" name="ans[<?php echo (int)$q['id']; ?>]" value="C"> C) <?php echo htmlspecialchars($q['option_c']); ?></label>
+                                        <label style="display:block;"><input type="radio" name="ans[<?php echo (int)$q['id']; ?>]" value="D"> D) <?php echo htmlspecialchars($q['option_d']); ?></label>
                                     </div>
                                 <?php endwhile; ?>
-                            </div>
-                        <?php endif; $doc_stmt->close();
-                    endif; ?>
-
-                    <?php if ($current_role === 'student' && $oe_exam > 0 && $oe_sub > 0): ?>
-                        <form action="?page=online_exam&qormaataa_id=<?php echo $oe_exam; ?>&subject_id=<?php echo $oe_sub; ?>" method="POST" enctype="multipart/form-data" style="margin-bottom:22px; padding:15px; border:1px solid #bbf7d0; background:#f0fdf4; border-radius:8px;">
-                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                            <input type="hidden" name="qormaataa_id" value="<?php echo $oe_exam; ?>">
-                            <input type="hidden" name="subject_id" value="<?php echo $oe_sub; ?>">
-                            <h4 style="margin-bottom:8px; color:#15803d;"><i class="fa-solid fa-file-arrow-up"></i> Deebii Qormaataa Ol-Fe'i (Upload Answer Sheet)</h4>
-                            <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
-                                <input type="file" name="answer_file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" class="form-control" style="max-width:340px;" required>
-                                <button type="submit" name="submit_answer_sheet" class="btn-primary-save"><i class="fa-solid fa-paper-plane"></i> Submit Answer File</button>
-                            </div>
-                        </form>
-                    <?php endif; ?>
-
-                    <?php if (in_array($current_role, ['admin', 'teacher']) && $oe_exam > 0 && $oe_sub > 0):
-                        $sub_stmt = $conn->prepare("SELECT es.*, st.*, m.qabxii AS current_score FROM exam_submissions es LEFT JOIN students st ON es.barataa_id = st.id LEFT JOIN marks m ON m.qormaata_id = es.qormaataa_id AND m.subject_id = es.subject_id AND m.barataa_id = es.barataa_id WHERE es.qormaataa_id = ? AND es.subject_id = ? ORDER BY es.submitted_at DESC");
-                        $sub_stmt->bind_param("ii", $oe_exam, $oe_sub);
-                        $sub_stmt->execute();
-                        $sub_res = $sub_stmt->get_result();
-                        if ($sub_res->num_rows > 0): ?>
-                            <div style="margin-bottom:24px;">
-                                <h4 style="margin-bottom:10px;"><i class="fa-solid fa-inbox"></i> Student Answer Submissions & Inline Grading</h4>
-                                <div class="table-responsive">
-                                    <table class="data-table">
-                                        <thead><tr><th>ID</th><th>Barataa</th><th>Submitted At</th><th>File</th><th>Qabxii (Grade)</th></tr></thead>
-                                        <tbody>
-                                            <?php while($sr = $sub_res->fetch_assoc()):
-                                                $st_name = $sr['maqaa_barataa'] ?? $sr['full_name'] ?? $sr['name'] ?? ('Student #'.$sr['barataa_id']);
-                                            ?>
+                                <button type="submit" name="submit_online_exam" class="btn-primary-save"><i class="fa-solid fa-paper-plane"></i> Submit Exam</button>
+                            </form>
+                            <script>
+                                let secs = <?php echo (int)$ex_info['duration_mins'] * 60; ?>;
+                                const tEl = document.getElementById('examTimer');
+                                const iv = setInterval(() => {
+                                    secs--;
+                                    let m = Math.floor(secs / 60), s = secs % 60;
+                                    tEl.textContent = m + ':' + (s < 10 ? '0' : '') + s;
+                                    if (secs <= 0) { clearInterval(iv); document.getElementById('studentExamForm').submit(); }
+                                }, 1000);
+                            </script>
+                        <?php else: ?>
+                            <div class="alert alert-danger">Exam not available or already submitted.</div>
+                        <?php endif; else:
+                            $pub_res = $conn->query("SELECT oe.*, c.class_name, r.score, r.total_points FROM online_exams oe LEFT JOIN classes c ON oe.class_id = c.id LEFT JOIN online_exam_results r ON r.exam_id = oe.id AND r.student_id = $stu_id WHERE oe.status = 'Published' ORDER BY oe.id DESC");
+                        ?>
+                            <div class="table-responsive">
+                                <table class="data-table">
+                                    <thead><tr><th>Exam Title</th><th>Subject</th><th>Class</th><th>Duration</th><th>Action / Score</th></tr></thead>
+                                    <tbody>
+                                        <?php if ($pub_res && $pub_res->num_rows > 0): while($pe = $pub_res->fetch_assoc()): ?>
                                             <tr>
-                                                <td><?php echo (int)$sr['barataa_id']; ?></td>
-                                                <td><strong><?php echo htmlspecialchars($st_name); ?></strong></td>
-                                                <td><?php echo htmlspecialchars($sr['submitted_at']); ?></td>
-                                                <td><a href="<?php echo htmlspecialchars($sr['file_path']); ?>" target="_blank" class="btn-primary-save" style="text-decoration:none; padding:5px 10px; font-size:12px;">View File</a></td>
+                                                                                                <td><strong><?php echo htmlspecialchars($pe['title']); ?></strong></td>
+                                                <td><?php echo htmlspecialchars($pe['subject_name']); ?></td>
+                                                <td><?php echo htmlspecialchars($pe['class_name'] ?? ''); ?></td>
+                                                <td><?php echo (int)$pe['duration_mins']; ?> min</td>
                                                 <td>
-                                                    <form action="?page=online_exam&qormaataa_id=<?php echo $oe_exam; ?>&subject_id=<?php echo $oe_sub; ?>" method="POST" style="display:flex; gap:6px;">
-                                                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                                        <input type="hidden" name="qormaataa_id" value="<?php echo $oe_exam; ?>">
-                                                        <input type="hidden" name="subject_id" value="<?php echo $oe_sub; ?>">
-                                                        <input type="hidden" name="barataa_id" value="<?php echo (int)$sr['barataa_id']; ?>">
-                                                        <input type="number" step="0.01" min="0" max="100" name="qabxii" value="<?php echo htmlspecialchars($sr['current_score'] ?? ''); ?>" class="form-control" style="width:85px; padding:5px;" required>
-                                                        <button type="submit" name="submit_inline_grade" class="btn-primary-save" style="padding:5px 10px; font-size:12px;">Save</button>
-                                                    </form>
+                                                    <?php if ($pe['score'] !== null): ?>
+                                                        <span style="color:#166534; font-weight:700;">Submitted: <?php echo (int)$pe['score'] . ' / ' . (int)$pe['total_points']; ?></span>
+                                                    <?php else: ?>
+                                                        <a href="?page=online_exam&take_exam=<?php echo (int)$pe['id']; ?>" class="btn-primary-save" style="padding:5px 12px; font-size:12.5px; text-decoration:none;">Start Exam</a>
+                                                    <?php endif; ?>
                                                 </td>
                                             </tr>
-                                            <?php endwhile; ?>
-                                        </tbody>
-                                    </table>
-                                </div>
+                                        <?php endwhile; else: ?>
+                                            <tr><td colspan="5" style="text-align:center;">No published exams available right now.</td></tr>
+                                        <?php endif; ?>
+                                    </tbody>
+                                </table>
                             </div>
-                        <?php endif; $sub_stmt->close(); ?>
-
-                        <form action="?page=online_exam&qormaataa_id=<?php echo $oe_exam; ?>&subject_id=<?php echo $oe_sub; ?>" method="POST" style="margin-bottom:25px; padding:15px; border:1px solid #cbd5e1; border-radius:8px;">
-                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                            <input type="hidden" name="qormaataa_id" value="<?php echo $oe_exam; ?>">
-                            <input type="hidden" name="subject_id" value="<?php echo $oe_sub; ?>">
-                            <h4 style="margin-bottom:12px;">Gaaffii Haaraa Dabali (Add Single Question)</h4>
-                            <div class="form-group"><label class="form-label">Gaaffii *</label><input type="text" name="gaaffii" class="form-control" required></div>
-                            <div class="form-grid">
-                                <div class="form-group"><label class="form-label">A *</label><input type="text" name="filannoo_a" class="form-control" required></div>
-                                <div class="form-group"><label class="form-label">B *</label><input type="text" name="filannoo_b" class="form-control" required></div>
-                                <div class="form-group"><label class="form-label">C *</label><input type="text" name="filannoo_c" class="form-control" required></div>
-                                <div class="form-group"><label class="form-label">D *</label><input type="text" name="filannoo_d" class="form-control" required></div>
-                                <div class="form-group"><label class="form-label">Deebii Sirrii *</label><select name="deebii_sirrii" class="form-select"><option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option></select></div>
-                                <div class="form-group"><label class="form-label">Qabxii (Points)</label><input type="number" step="0.5" name="qabxii_gaaffii" class="form-control" value="1"></div>
-                            </div>
-                            <button type="submit" name="submit_online_question" class="btn-primary-save"><i class="fa-solid fa-plus"></i> Add Question</button>
-                        </form>
+                        <?php endif; ?>
                     <?php endif; ?>
-
-                    <?php if ($oe_exam > 0 && $oe_sub > 0):
-                        if ($current_role === 'student' && $already_submitted): ?>
-                            <div style="padding:20px; border:1px solid #86efac; background:#f0fdf4; border-radius:8px; text-align:center;">
-                                <h3 style="color:#15803d; margin-bottom:6px;"><i class="fa-solid fa-circle-check"></i> Qormaata Kana Xumurteetta (Exam Completed)</h3>
-                                <p style="color:#166534;">Qabxiin kee galmaa'e (Recorded Score): <strong><?php echo htmlspecialchars($saved_score ?? '0'); ?></strong></p>
-                            </div>
-                        <?php else:
-                            $q_stmt = $conn->prepare("SELECT * FROM online_questions WHERE qormaataa_id = ? AND subject_id = ? ORDER BY id ASC");
-                            $q_stmt->bind_param("ii", $oe_exam, $oe_sub);
-                            $q_stmt->execute();
-                            $questions_list = $q_stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-                            $q_stmt->close();
-
-                            if ($current_role === 'student' && count($questions_list) > 1) {
-                                shuffle($questions_list);
-                            }
-
-                            if (count($questions_list) > 0): ?>
-                                <?php if ($current_role === 'student'): ?>
-                                    <div id="examTimerBox" style="position:sticky; top:10px; z-index:50; background:#0f2942; color:#fff; padding:12px 18px; border-radius:8px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; box-shadow:0 4px 10px rgba(0,0,0,0.15);">
-                                        <span><i class="fa-solid fa-clock"></i> Yeroo Hafe (Time Remaining):</span>
-                                        <strong id="examTimerDisplay" style="font-size:18px; color:#fef08a;">
-                                            <?php echo str_pad(floor($remaining_seconds / 60), 2, '0', STR_PAD_LEFT) . ':' . str_pad($remaining_seconds % 60, 2, '0', STR_PAD_LEFT); ?>
-                                        </strong>
-                                    </div>
-                                <?php endif; ?>
-
-                                <form id="studentExamForm" action="?page=online_exam&qormaataa_id=<?php echo $oe_exam; ?>&subject_id=<?php echo $oe_sub; ?>" method="POST">
-                                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                    <input type="hidden" name="qormaataa_id" value="<?php echo $oe_exam; ?>">
-                                    <input type="hidden" name="subject_id" value="<?php echo $oe_sub; ?>">
-                                    <input type="hidden" name="submit_student_online_exam" value="1">
-                                    <?php $num = 1; foreach ($questions_list as $q): ?>
-                                        <div style="padding:14px; border:1px solid #e2e8f0; border-radius:8px; margin-bottom:14px; background:#f8fafc;">
-                                            <p style="font-weight:700; margin-bottom:8px;">
-                                                <?php echo $num++ . ". " . htmlspecialchars($q['gaaffii']); ?>
-                                                <span style="color:#0284c7; font-size:12px;">(<?php echo $q['qabxii_gaaffii']; ?> pts)</span>
-                                                <?php if ($current_role !== 'student'): ?>
-                                                    <span style="color:#16a34a; font-size:12px;">[Answer: <?php echo $q['deebii_sirrii']; ?>]</span>
-                                                <?php endif; ?>
-                                            </p>
-                                            <?php foreach (['A' => 'filannoo_a', 'B' => 'filannoo_b', 'C' => 'filannoo_c', 'D' => 'filannoo_d'] as $opt => $col): ?>
-                                                <label style="display:block; margin-bottom:5px; cursor:pointer;">
-                                                    <input type="radio" name="ans[<?php echo (int)$q['id']; ?>]" value="<?php echo $opt; ?>">
-                                                    <strong><?php echo $opt; ?>.</strong> <?php echo htmlspecialchars($q[$col]); ?>
-                                                </label>
-                                            <?php endforeach; ?>
-                                        </div>
-                                    <?php endforeach; ?>
-                                    <?php if ($current_role === 'student'): ?>
-                                        <button type="submit" class="btn-primary-save" onclick="return confirm('Submit your exam answers?');">
-                                            <i class="fa-solid fa-paper-plane"></i> Submit Exam
-                                        </button>
-                                    <?php endif; ?>
-                                </form>
-
-                                <?php if ($current_role === 'student'): ?>
-                                <script>
-                                (function() {
-                                    let totalSeconds = <?php echo (int)$remaining_seconds; ?>;
-                                    const display = document.getElementById('examTimerDisplay');
-                                    const box = document.getElementById('examTimerBox');
-                                    const form = document.getElementById('studentExamForm');
-                                    if (totalSeconds <= 0) { form.submit(); return; }
-                                    const interval = setInterval(function() {
-                                        totalSeconds--;
-                                        let mins = Math.floor(Math.max(0, totalSeconds) / 60);
-                                        let secs = Math.max(0, totalSeconds) % 60;
-                                        display.textContent = String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
-                                        if (totalSeconds <= 120) box.style.background = '#991b1b';
-                                        if (totalSeconds <= 0) {
-                                            clearInterval(interval);
-                                            alert('Yeroon qormaataa dhumateera! Deebiin kee ofumaan ergamaa jira.');
-                                            form.submit();
-                                        }
-                                    }, 1000);
-                                })();
-                                </script>
-                                <?php endif; ?>
-                            <?php endif;
-                        endif;
-
-                        if (in_array($current_role, ['admin', 'teacher'])):
-                            $att_list = $conn->prepare("SELECT ea.*, st.*, m.qabxii FROM exam_attempts ea LEFT JOIN students st ON ea.barataa_id = st.id LEFT JOIN marks m ON m.qormaataa_id = ea.qormaataa_id AND m.subject_id = ea.subject_id AND m.barataa_id = ea.barataa_id WHERE ea.qormaataa_id = ? AND ea.subject_id = ? ORDER BY ea.started_at DESC");
-                            $att_list->bind_param("ii", $oe_exam, $oe_sub);
-                            $att_list->execute();
-                            $att_rows = $att_list->get_result();
-                            if ($att_rows->num_rows > 0): ?>
-                                <div style="margin-top:28px; border-top:2px solid #e2e8f0; padding-top:18px;">
-                                    <h4 style="margin-bottom:10px;"><i class="fa-solid fa-rotate-left"></i> Student Exam Attempts</h4>
-                                    <div class="table-responsive">
-                                        <table class="data-table">
-                                            <thead><tr><th>ID</th><th>Barataa</th><th>Started At</th><th>Status</th><th>Score</th><th>Action</th></tr></thead>
-                                            <tbody>
-                                                <?php while($ar = $att_rows->fetch_assoc()):
-                                                    $st_name = $ar['maqaa_barataa'] ?? $ar['full_name'] ?? $ar['name'] ?? ('Student #'.$ar['barataa_id']);
-                                                    $is_done = !empty($ar['submitted_at']);
-                                                ?>
-                                                <tr>
-                                                    <td><?php echo (int)$ar['barataa_id']; ?></td>
-                                                    <td><strong><?php echo htmlspecialchars($st_name); ?></strong></td>
-                                                    <td><?php echo htmlspecialchars($ar['started_at']); ?></td>
-                                                    <td><?php echo $is_done ? '<span style="color:#16a34a;font-weight:600;">Submitted</span>' : '<span style="color:#d97706;font-weight:600;">In Progress</span>'; ?></td>
-                                                    <td><strong><?php echo $ar['qabxii'] !== null ? htmlspecialchars($ar['qabxii']) : '-'; ?></strong></td>
-                                                    <td>
-                                                        <form action="?page=online_exam&qormaataa_id=<?php echo $oe_exam; ?>&subject_id=<?php echo $oe_sub; ?>" method="POST" style="display:inline;" onsubmit="return confirm('Reset attempt so student can retake?');">
-                                                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                                            <input type="hidden" name="qormaataa_id" value="<?php echo $oe_exam; ?>">
-                                                            <input type="hidden" name="subject_id" value="<?php echo $oe_sub; ?>">
-                                                            <input type="hidden" name="barataa_id" value="<?php echo (int)$ar['barataa_id']; ?>">
-                                                            <button type="submit" name="reset_exam_attempt" class="btn-logout" style="border:none; cursor:pointer; padding:5px 10px; font-size:12px;">Reset Attempt</button>
-                                                        </form>
-                                                    </td>
-                                                </tr>
-                                                <?php endwhile; ?>
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </div>
-                            <?php endif; $att_list->close();
-                        endif;
-                    endif; ?>
                 </div>
-            <!-- ==================== MANAGE MARKS ==================== -->
-            <?php elseif ($page == 'mark_manage'): ?>
-                <div class="card-banner"><div class="card-banner-title"><i class="fa-solid fa-pen-to-square"></i> Galmee Qabxii (Manage Marks)</div></div>
+
+            <!-- ==================== MARK MANAGE ==================== -->
+            <?php elseif ($page == 'mark_manage'):
+                $ex_res  = $conn->query("SELECT * FROM exams ORDER BY id DESC");
+                $sub_res = $conn->query("SELECT sb.*, c.class_name FROM subjects sb LEFT JOIN classes c ON sb.class_id = c.id ORDER BY sb.id ASC");
+                $sel_ex  = (int)($_GET['exam_id'] ?? 0);
+                $sel_sub = (int)($_GET['subject_id'] ?? 0);
+            ?>
+                <div class="card-banner">
+                    <div class="card-banner-title"><i class="fa-solid fa-marker"></i> Qabxii Galchuu (Manage Marks)</div>
+                </div>
                 <div class="card-body">
                     <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
-                    <?php
-                    $sel_exam = (int)($_GET['qormaataa_id'] ?? 0);
-                    $sel_sub  = (int)($_GET['subject_id'] ?? 0);
-                    ?>
-                    <form method="GET" class="form-grid" style="margin-bottom:18px;">
+                    <form method="GET" style="margin-bottom:20px; display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end;">
                         <input type="hidden" name="page" value="mark_manage">
-                        <div class="form-group">
-                            <label class="form-label">Qormaataa (Exam)</label>
-                            <select name="qormaataa_id" class="form-select" required>
+                        <div>
+                            <label class="form-label">Qormaata (Exam)</label>
+                            <select name="exam_id" class="form-select" required>
                                 <option value="">-- Select Exam --</option>
-                                <?php $ex_res = $conn->query("SELECT * FROM exams ORDER BY id DESC");
-                                if ($ex_res) while($ex = $ex_res->fetch_assoc()): ?>
-                                    <option value="<?php echo (int)$ex['id']; ?>" <?php if($sel_exam == $ex['id']) echo 'selected'; ?>>
-                                        <?php echo htmlspecialchars($ex['maqaa_qormaataa'] . ' (' . $ex['semisteera'] . ')'); ?>
-                                    </option>
+                                <?php if ($ex_res) while($ex = $ex_res->fetch_assoc()): ?>
+                                    <option value="<?php echo (int)$ex['id']; ?>" <?php if($sel_ex===(int)$ex['id']) echo 'selected'; ?>><?php echo htmlspecialchars($ex['exam_name'] . ' (' . $ex['term'] . ')'); ?></option>
                                 <?php endwhile; ?>
                             </select>
                         </div>
-                        <div class="form-group">
+                        <div>
                             <label class="form-label">Gosa Barnootaa (Subject)</label>
                             <select name="subject_id" class="form-select" required>
                                 <option value="">-- Select Subject --</option>
-                                <?php $sb_res = $conn->query("SELECT sub.*, c.maqaa_daree FROM subjects sub LEFT JOIN classes c ON sub.daree_id = c.id ORDER BY sub.id ASC");
-                                if ($sb_res) while($sb = $sb_res->fetch_assoc()): ?>
-                                    <option value="<?php echo (int)$sb['id']; ?>" <?php if($sel_sub == $sb['id']) echo 'selected'; ?>>
-                                        <?php echo htmlspecialchars($sb['maqaa_gosa_barnootaa'] . ' - ' . ($sb['maqaa_daree'] ?? '')); ?>
-                                    </option>
+                                <?php if ($sub_res) while($sb = $sub_res->fetch_assoc()): ?>
+                                    <option value="<?php echo (int)$sb['id']; ?>" <?php if($sel_sub===(int)$sb['id']) echo 'selected'; ?>><?php echo htmlspecialchars(($sb['class_name'] ?? '') . ' - ' . $sb['subject_name']); ?></option>
                                 <?php endwhile; ?>
                             </select>
                         </div>
-                        <div class="form-group" style="display:flex; align-items:end;">
-                            <button type="submit" class="btn-primary-save">Load Students</button>
-                        </div>
+                        <button type="submit" class="btn-primary-save">Load Students</button>
                     </form>
 
-                    <?php if ($sel_exam > 0 && $sel_sub > 0): ?>
-                    <form action="?page=mark_manage&qormaataa_id=<?php echo $sel_exam; ?>&subject_id=<?php echo $sel_sub; ?>" method="POST">
-                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                        <input type="hidden" name="qormaataa_id" value="<?php echo $sel_exam; ?>">
-                        <input type="hidden" name="subject_id" value="<?php echo $sel_sub; ?>">
-                        <div class="table-responsive">
-                            <table class="data-table">
-                                <thead><tr><th>ID</th><th>Barataa (Student)</th><th>Qabxii (Score)</th></tr></thead>
-                                <tbody>
-                                    <?php
-                                    $mk_map = [];
-                                    $m_stmt = $conn->prepare("SELECT barataa_id, qabxii FROM marks WHERE qormaataa_id = ? AND subject_id = ?");
-                                    $m_stmt->bind_param("ii", $sel_exam, $sel_sub);
-                                    $m_stmt->execute();
-                                    $m_res = $m_stmt->get_result();
-                                    while ($mr = $m_res->fetch_assoc()) $mk_map[$mr['barataa_id']] = $mr['qabxii'];
-                                    $m_stmt->close();
-
-                                    $st_res = $conn->query("SELECT * FROM students ORDER BY id ASC");
-                                    if ($st_res) while($st = $st_res->fetch_assoc()):
-                                        $sid = (int)$st['id'];
-                                        $sname = $st['maqaa_barataa'] ?? $st['full_name'] ?? $st['name'] ?? ('Student #'.$sid);
-                                        $val = $mk_map[$sid] ?? '';
-                                    ?>
-                                    <tr>
-                                        <td><?php echo $sid; ?></td>
-                                        <td><strong><?php echo htmlspecialchars($sname); ?></strong></td>
-                                        <td><input type="number" step="0.01" min="0" max="100" name="qabxii[<?php echo $sid; ?>]" value="<?php echo htmlspecialchars($val); ?>" class="form-control" style="max-width:140px;"></td>
-                                    </tr>
-                                    <?php endwhile; ?>
-                                </tbody>
-                            </table>
-                        </div>
-                        <div class="form-actions"><button type="submit" name="submit_marks" class="btn-primary-save"><i class="fa-solid fa-floppy-disk"></i> Save Marks</button></div>
-                    </form>
+                    <?php if ($sel_ex > 0 && $sel_sub > 0):
+                        $sub_info = $conn->query("SELECT class_id FROM subjects WHERE id = $sel_sub")->fetch_assoc();
+                        $cid = (int)($sub_info['class_id'] ?? 0);
+                        $stu_q = $conn->query("SELECT s.id, s.student_id, s.first_name, s.last_name, m.mark_obtained FROM students s LEFT JOIN marks m ON m.student_id = s.id AND m.exam_id = $sel_ex AND m.subject_id = $sel_sub WHERE s.class_id = $cid ORDER BY s.first_name ASC");
+                    ?>
+                        <form action="?page=mark_manage&exam_id=<?php echo $sel_ex; ?>&subject_id=<?php echo $sel_sub; ?>" method="POST">
+                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                            <input type="hidden" name="exam_id" value="<?php echo $sel_ex; ?>">
+                            <input type="hidden" name="subject_id" value="<?php echo $sel_sub; ?>">
+                            <div class="table-responsive">
+                                <table class="data-table">
+                                    <thead><tr><th>Student ID</th><th>Maqaa Barataa</th><th>Qabxii (Mark / 100)</th></tr></thead>
+                                    <tbody>
+                                        <?php if ($stu_q && $stu_q->num_rows > 0): while($st = $stu_q->fetch_assoc()): ?>
+                                            <tr>
+                                                <td><?php echo htmlspecialchars($st['student_id']); ?></td>
+                                                <td><strong><?php echo htmlspecialchars($st['first_name'] . ' ' . $st['last_name']); ?></strong></td>
+                                                <td><input type="number" step="0.01" min="0" max="100" name="marks[<?php echo (int)$st['id']; ?>]" class="form-control" style="width:120px;" value="<?php echo htmlspecialchars($st['mark_obtained'] ?? ''); ?>"></td>
+                                            </tr>
+                                        <?php endwhile; else: ?>
+                                            <tr><td colspan="3">No students found in this class.</td></tr>
+                                        <?php endif; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="form-actions"><button type="submit" name="save_marks" class="btn-primary-save"><i class="fa-solid fa-floppy-disk"></i> Save Marks</button></div>
+                        </form>
                     <?php endif; ?>
                 </div>
 
-            <!-- ==================== PRINTABLE REPORT CARD (RESULT) ==================== -->
-            <?php elseif ($page == 'result'): ?>
-                <style>
-                    @media print {
-                        body * { visibility: hidden; }
-                        #printableReportCard, #printableReportCard * { visibility: visible; }
-                        #printableReportCard { position: absolute; left: 0; top: 0; width: 100%; padding: 20px; background: #fff; }
-                        .no-print { display: none !important; }
-                    }
-                </style>
-                <div class="card-banner no-print"><div class="card-banner-title"><i class="fa-solid fa-square-poll-vertical"></i> Kaardii Bu'aa Qormaataa (Report Card)</div></div>
-                <div class="card-body">
-                    <?php
-                    $filter_exam = (int)($_GET['qormaataa_id'] ?? 0);
-                    $filter_st   = ($current_role === 'student') ? (int)($_SESSION['linked_id'] ?? 0) : (int)($_GET['barataa_id'] ?? 0);
-                    ?>
-                    <form method="GET" class="form-grid no-print" style="margin-bottom:20px;">
-                        <input type="hidden" name="page" value="result">
-                        <div class="form-group">
-                            <label class="form-label">Qormaataa (Exam)</label>
-                            <select name="qormaataa_id" class="form-select">
-                                <option value="0">-- All Exams --</option>
-                                <?php $ex_res = $conn->query("SELECT * FROM exams ORDER BY id DESC");
-                                if ($ex_res) while($ex = $ex_res->fetch_assoc()): ?>
-                                    <option value="<?php echo (int)$ex['id']; ?>" <?php if($filter_exam == $ex['id']) echo 'selected'; ?>>
-                                        <?php echo htmlspecialchars($ex['maqaa_qormaataa'] . ' (' . $ex['semisteera'] . ')'); ?>
-                                    </option>
-                                <?php endwhile; ?>
-                            </select>
-                        </div>
-                        <?php if ($current_role !== 'student'): ?>
-                        <div class="form-group">
-                            <label class="form-label">Barataa (Student)</label>
-                            <select name="barataa_id" class="form-select">
-                                <option value="0">-- All Students --</option>
-                                <?php $st_list = $conn->query("SELECT * FROM students ORDER BY id ASC");
-                                if ($st_list) while($s = $st_list->fetch_assoc()):
-                                    $sname = $s['maqaa_barataa'] ?? $s['full_name'] ?? $s['name'] ?? ('Student #'.$s['id']);
-                                ?>
-                                    <option value="<?php echo (int)$s['id']; ?>" <?php if($filter_st == $s['id']) echo 'selected'; ?>><?php echo htmlspecialchars($sname); ?></option>
-                                <?php endwhile; ?>
-                            </select>
-                        </div>
-                        <?php endif; ?>
-                        <div class="form-group" style="display:flex; gap:8px; align-items:end;">
-                            <button type="submit" class="btn-primary-save"><i class="fa-solid fa-filter"></i> Filter</button>
-                            <button type="button" onclick="window.print()" class="btn-primary-save" style="background:#16a34a;"><i class="fa-solid fa-print"></i> Print</button>
-                        </div>
-                    </form>
-
-                    <div id="printableReportCard" style="border:2px solid #0f2942; border-radius:10px; padding:24px; background:#fff;">
-                        <div style="text-align:center; border-bottom:2px solid #0f2942; padding-bottom:14px; margin-bottom:18px;">
-    <?php if (!empty($school_logo)): ?>
-        <img src="<?php echo htmlspecialchars($school_logo); ?>" alt="School Logo" style="width:68px; height:68px; object-fit:cover; border-radius:50%; margin-bottom:8px;">
-    <?php endif; ?>
-    <h2 style="color:#0f2942; margin-bottom:4px;"><?php echo htmlspecialchars($school_name); ?></h2>
-    <p style="font-size:14px; color:#475569;"><strong>Kaardii Bu'aa Barataa (Official Student Report Card)</strong></p>
-    <p style="font-size:13px; color:#64748b;">Bara Barnootaa: <?php echo htmlspecialchars($academic_year); ?></p>
-</div>
-                        <?php
-                        $where = [];
-                        if ($filter_exam > 0) $where[] = "m.qormaataa_id = $filter_exam";
-                        if ($filter_st > 0)   $where[] = "m.barataa_id = $filter_st";
-                        $sql = "SELECT m.*, e.maqaa_qormaataa, e.semisteera, sub.maqaa_gosa_barnootaa, st.* FROM marks m LEFT JOIN exams e ON m.qormaataa_id = e.id LEFT JOIN subjects sub ON m.subject_id = sub.id LEFT JOIN students st ON m.barataa_id = st.id";
-                        if (!empty($where)) $sql .= " WHERE " . implode(" AND ", $where);
-                        $sql .= " ORDER BY m.barataa_id ASC, sub.id ASC";
-                        $res = $conn->query($sql);
-                        $rows = []; $total_marks = 0;
-                        if ($res) while ($r = $res->fetch_assoc()) { $rows[] = $r; $total_marks += (float)$r['qabxii']; }
-                        $subject_count = count($rows);
-                        $average = $subject_count > 0 ? round($total_marks / $subject_count, 2) : 0;
-                        ?>
-                        <div class="table-responsive">
-                            <table class="data-table">
-                                <thead>
-                                    <tr>
-                                        <th>#</th>
-                                        <?php if ($filter_st == 0): ?><th>Barataa</th><?php endif; ?>
-                                        <th>Gosa Barnootaa</th>
-                                        <th>Qormaataa</th>
-                                        <th>Qabxii</th>
-                                        <th>Sadarkaa</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <?php if ($subject_count > 0): $i = 1; foreach ($rows as $r):
-                                        $st_name = $r['maqaa_barataa'] ?? $r['full_name'] ?? $r['name'] ?? ('Student #'.$r['barataa_id']);
-                                        $sc = (float)$r['qabxii'];
-                                        $grade = $sc >= 90 ? 'A' : ($sc >= 80 ? 'B' : ($sc >= 65 ? 'C' : ($sc >= 50 ? 'D' : 'F')));
-                                    ?>
-                                        <tr>
-                                            <td><?php echo $i++; ?></td>
-                                            <?php if ($filter_st == 0): ?><td><strong><?php echo htmlspecialchars($st_name); ?></strong></td><?php endif; ?>
-                                            <td><?php echo htmlspecialchars($r['maqaa_gosa_barnootaa'] ?? '-'); ?></td>
-                                            <td><?php echo htmlspecialchars(($r['maqaa_qormaataa'] ?? '') . ' (' . ($r['semisteera'] ?? '') . ')'); ?></td>
-                                            <td><strong><?php echo number_format($sc, 2); ?></strong></td>
-                                            <td><?php echo $grade; ?></td>
-                                        </tr>
-                                    <?php endforeach; ?>
-                                        <tr style="background:#f1f5f9; font-weight:700;">
-                                            <td colspan="<?php echo ($filter_st == 0) ? 4 : 3; ?>" style="text-align:right;">Total / Average:</td>
-                                            <td><?php echo number_format($total_marks, 2); ?></td>
-                                            <td>Avg: <?php echo $average; ?>% (<?php echo $average >= 50 ? 'Passed' : 'Failed'; ?>)</td>
-                                        </tr>
-                                    <?php else: ?>
-                                        <tr><td colspan="6" style="text-align:center; color:#64748b; padding:20px;">No results found.</td></tr>
-                                    <?php endif; ?>
-                                </tbody>
-                            </table>
-                        </div>
-                        <div style="display:flex; justify-content:space-between; margin-top:35px; font-size:13px; color:#334155;">
-                            <div>Teacher Signature: ______________________</div>
-                            <div>Director Signature: ______________________</div>
-                        </div>
-                    </div>
+            <!-- ==================== RESULT ==================== -->
+            <?php elseif ($page == 'result'):
+                $res_q = $conn->query("SELECT m.*, s.student_id AS stu_code, s.first_name, s.last_name, e.exam_name, sb.subject_name FROM marks m JOIN students s ON m.student_id = s.id JOIN exams e ON m.exam_id = e.id JOIN subjects sb ON m.subject_id = sb.id ORDER BY m.id DESC");
+            ?>
+                <div class="card-banner">
+                    <div class="card-banner-title"><i class="fa-solid fa-square-poll-vertical"></i> Bu'aa Qormaataa (Exam Results)</div>
                 </div>
-            <!-- ==================== PROMOTION ==================== -->
-            <?php elseif ($page == 'promotion'): ?>
-                <div class="card-banner"><div class="card-banner-title"><i class="fa-solid fa-angles-up"></i> Ce'umsa Barattootaa (Promotion)</div></div>
                 <div class="card-body">
-                    <?php if(!empty($msg)): ?><div class="alert alert-error"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
-                    <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
-                    <form action="?page=promotion" method="POST" onsubmit="return confirm('Promote all students from the selected class?');">
-                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                        <div class="form-grid">
-                            <div class="form-group">
-                                <label class="form-label">Daree Ammaa (From Class) *</label>
-                                <select name="from_daree" class="form-select" required>
-                                    <option value="">-- Select Current Class --</option>
-                                    <?php $c_res = $conn->query("SELECT * FROM classes ORDER BY id ASC");
-                                    if ($c_res) while($c = $c_res->fetch_assoc()): ?>
-                                        <option value="<?php echo (int)$c['id']; ?>"><?php echo htmlspecialchars($c['maqaa_daree']); ?></option>
-                                    <?php endwhile; ?>
-                                </select>
-                            </div>
-                            <div class="form-group">
-                                <label class="form-label">Daree Haaraa (To Class) *</label>
-                                <select name="to_daree" class="form-select" required>
-                                    <option value="">-- Select Target Class --</option>
-                                    <?php $c_res2 = $conn->query("SELECT * FROM classes ORDER BY id ASC");
-                                    if ($c_res2) while($c = $c_res2->fetch_assoc()): ?>
-                                        <option value="<?php echo (int)$c['id']; ?>"><?php echo htmlspecialchars($c['maqaa_daree']); ?></option>
-                                    <?php endwhile; ?>
-                                </select>
-                            </div>
-                            <div class="form-group">
-                                <label class="form-label">Kutaa Haaraa (Target Section)</label>
-                                <select name="to_kutaa" class="form-select">
-                                    <option value="0">-- Optional --</option>
-                                    <?php $s_res = $conn->query("SELECT s.*, c.maqaa_daree FROM sections s LEFT JOIN classes c ON s.daree_id = c.id ORDER BY s.id ASC");
-                                    if ($s_res) while($s = $s_res->fetch_assoc()): ?>
-                                        <option value="<?php echo (int)$s['id']; ?>"><?php echo htmlspecialchars(($s['maqaa_daree'] ?? '') . ' - ' . $s['maqaa_kutaa']); ?></option>
-                                    <?php endwhile; ?>
-                                </select>
-                            </div>
-                        </div>
-                        <div class="form-actions"><button type="submit" name="submit_promotion" class="btn-primary-save"><i class="fa-solid fa-angles-up"></i> Promote Students</button></div>
-                    </form>
-                </div>
-
-            <!-- ==================== VOICE & SMS ALERTS ==================== -->
-            <?php elseif ($page == 'voice_sms'): ?>
-                <div class="card-banner"><div class="card-banner-title"><i class="fa-solid fa-bullhorn"></i> Beeksisa Sagalee fi SMS (Voice & SMS)</div></div>
-                <div class="card-body">
-                    <?php if(!empty($msg)): ?><div class="alert alert-error"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
-                    <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
-                    <form action="?page=voice_sms" method="POST" style="margin-bottom:24px;">
-                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                        <div class="form-grid">
-                            <div class="form-group">
-                                <label class="form-label">Garee Ergamuuf (Recipient Group) *</label>
-                                <select name="recipient_group" class="form-select" onchange="document.getElementById('customPhoneBox').style.display = (this.value === 'custom') ? 'block' : 'none';">
-                                    <option value="teachers">Barsiisota Hunda (All Teachers)</option>
-                                    <option value="students">Barattoota Hunda (All Students)</option>
-                                    <option value="custom">Lakkoofsa Bilbilaa Filatamaa (Custom Numbers)</option>
-                                </select>
-                            </div>
-                            <div class="form-group" id="customPhoneBox" style="display:none;">
-                                <label class="form-label">Lakkoofsota Bilbilaa (Comma-separated)</label>
-                                <input type="text" name="custom_phones" class="form-control" placeholder="0911..., 0912...">
-                            </div>
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label">Ergaa / Beeksisa (Message Text) *</label>
-                            <textarea name="sms_message" id="alertMessageText" rows="3" class="form-control" required></textarea>
-                        </div>
-                        <div class="form-actions" style="display:flex; gap:10px; flex-wrap:wrap;">
-                            <button type="submit" name="send_bulk_sms" class="btn-primary-save"><i class="fa-solid fa-paper-plane"></i> Send SMS Alert</button>
-                            <button type="button" onclick="speakAnnouncement()" class="btn-primary-save" style="background:#0f766e;"><i class="fa-solid fa-volume-high"></i> Play Voice Announcement</button>
-                        </div>
-                    </form>
-                    <script>
-                    function speakAnnouncement() {
-                        const text = document.getElementById('alertMessageText').value.trim();
-                        if (!text) { alert('Please enter a message first.'); return; }
-                        if ('speechSynthesis' in window) {
-                            window.speechSynthesis.cancel();
-                            const u = new SpeechSynthesisUtterance(text);
-                            u.rate = 0.95;
-                            window.speechSynthesis.speak(u);
-                        } else {
-                            alert('Voice Text-to-Speech is not supported in this browser.');
-                        }
-                    }
-                    </script>
                     <div class="table-responsive">
                         <table class="data-table">
-                            <thead><tr><th>ID</th><th>Group</th><th>Recipients</th><th>Message</th><th>Status</th><th>Sent At</th></tr></thead>
+                            <thead><tr><th>Student ID</th><th>Maqaa Barataa</th><th>Qormaata</th><th>Gosa Barnootaa</th><th>Qabxii</th></tr></thead>
                             <tbody>
-                                <?php $logs = $conn->query("SELECT * FROM sms_logs ORDER BY id DESC LIMIT 20");
-                                if ($logs) while($l = $logs->fetch_assoc()): ?>
+                                <?php if ($res_q && $res_q->num_rows > 0): while($r = $res_q->fetch_assoc()): ?>
                                     <tr>
-                                        <td><?php echo (int)$l['id']; ?></td>
-                                        <td><?php echo htmlspecialchars($l['recipient_group']); ?></td>
-                                        <td><?php echo htmlspecialchars($l['phone_numbers']); ?></td>
-                                        <td><?php echo htmlspecialchars($l['message_text']); ?></td>
-                                        <td><strong><?php echo htmlspecialchars($l['status']); ?></strong></td>
-                                        <td><?php echo htmlspecialchars($l['sent_at']); ?></td>
+                                        <td><?php echo htmlspecialchars($r['stu_code']); ?></td>
+                                        <td><strong><?php echo htmlspecialchars($r['first_name'] . ' ' . $r['last_name']); ?></strong></td>
+                                        <td><?php echo htmlspecialchars($r['exam_name']); ?></td>
+                                        <td><?php echo htmlspecialchars($r['subject_name']); ?></td>
+                                        <td><strong><?php echo htmlspecialchars($r['mark_obtained']); ?></strong></td>
                                     </tr>
+                                <?php endwhile; endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+            <!-- ==================== PROMOTION ==================== -->
+            <?php elseif ($page == 'promotion'):
+                $cls_res = $conn->query("SELECT * FROM classes ORDER BY id ASC");
+                $from_c  = (int)($_GET['from_class'] ?? 0);
+            ?>
+                <div class="card-banner">
+                    <div class="card-banner-title"><i class="fa-solid fa-angles-up"></i> Ce'umsa Barattootaa (Student Promotion)</div>
+                </div>
+                <div class="card-body">
+                    <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
+                    <form method="GET" style="margin-bottom:18px; display:flex; gap:12px; align-items:flex-end;">
+                        <input type="hidden" name="page" value="promotion">
+                        <div>
+                            <label class="form-label">Daree Ammaa (From Class)</label>
+                            <select name="from_class" class="form-select" required>
+                                <option value="">-- Select Class --</option>
+                                <?php if ($cls_res) while($c = $cls_res->fetch_assoc()): ?>
+                                    <option value="<?php echo (int)$c['id']; ?>" <?php if($from_c===(int)$c['id']) echo 'selected'; ?>><?php echo htmlspecialchars($c['class_name']); ?></option>
                                 <?php endwhile; ?>
+                            </select>
+                        </div>
+                        <button type="submit" class="btn-primary-save">Filter</button>
+                    </form>
+
+                    <?php if ($from_c > 0):
+                        $to_cls = $conn->query("SELECT * FROM classes ORDER BY id ASC");
+                        $stu_p  = $conn->query("SELECT * FROM students WHERE class_id = $from_c ORDER BY first_name ASC");
+                    ?>
+                        <form action="?page=promotion&from_class=<?php echo $from_c; ?>" method="POST">
+                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                            <div class="form-group" style="max-width:320px; margin-bottom:14px;">
+                                <label class="form-label">Gara Daree Haaraatti (Promote To Class) *</label>
+                                <select name="to_class_id" class="form-select" required>
+                                    <option value="">-- Select Target Class --</option>
+                                    <?php if ($to_cls) while($tc = $to_cls->fetch_assoc()): ?>
+                                        <option value="<?php echo (int)$tc['id']; ?>"><?php echo htmlspecialchars($tc['class_name']); ?></option>
+                                    <?php endwhile; ?>
+                                </select>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="data-table">
+                                    <thead><tr><th>Select</th><th>Student ID</th><th>Maqaa Barataa</th></tr></thead>
+                                    <tbody>
+                                        <?php if ($stu_p && $stu_p->num_rows > 0): while($sp = $stu_p->fetch_assoc()): ?>
+                                            <tr>
+                                                <td><input type="checkbox" name="promote_ids[]" value="<?php echo (int)$sp['id']; ?>" checked></td>
+                                                <td><?php echo htmlspecialchars($sp['student_id']); ?></td>
+                                                <td><strong><?php echo htmlspecialchars($sp['first_name'] . ' ' . $sp['last_name']); ?></strong></td>
+                                            </tr>
+                                        <?php endwhile; endif; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="form-actions"><button type="submit" name="promote_students" class="btn-primary-save"><i class="fa-solid fa-angles-up"></i> Promote Selected</button></div>
+                        </form>
+                    <?php endif; ?>
+                </div>
+            <!-- ==================== VOICE / SMS ALERT ==================== -->
+            <?php elseif ($page == 'voice_sms'):
+                $logs = $conn->query("SELECT * FROM voice_sms_logs ORDER BY id DESC LIMIT 30");
+            ?>
+                <div class="card-banner">
+                    <div class="card-banner-title"><i class="fa-solid fa-bullhorn"></i> Voice / SMS Alert</div>
+                </div>
+                <div class="card-body">
+                    <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
+                    <form action="?page=voice_sms" method="POST" style="margin-bottom:20px;">
+                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label class="form-label">Fudhattoota (Recipients)</label>
+                                <select name="recipient_type" class="form-select">
+                                    <option value="All Parents">All Parents (Maatii Hunda)</option>
+                                    <option value="All Teachers">All Teachers (Barsiisota Hunda)</option>
+                                    <option value="All Students">All Students (Barattoota Hunda)</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Karaa Ergaa (Channel)</label>
+                                <select name="channel" class="form-select">
+                                    <option value="SMS">SMS Text</option>
+                                    <option value="Voice Call">Voice Call</option>
+                                </select>
+                            </div>
+                            <div class="form-group full-width">
+                                <label class="form-label">Ergaa (Message) *</label>
+                                <textarea name="message_text" class="form-control" rows="3" required></textarea>
+                            </div>
+                        </div>
+                        <button type="submit" name="send_alert" class="btn-primary-save"><i class="fa-solid fa-paper-plane"></i> Send Alert</button>
+                    </form>
+                    <div class="table-responsive">
+                        <table class="data-table">
+                            <thead><tr><th>ID</th><th>Recipients</th><th>Channel</th><th>Message</th><th>Status</th><th>Time</th></tr></thead>
+                            <tbody>
+                                <?php if ($logs && $logs->num_rows > 0): while($lg = $logs->fetch_assoc()): ?>
+                                    <tr>
+                                        <td><?php echo (int)$lg['id']; ?></td>
+                                        <td><?php echo htmlspecialchars($lg['recipient_type']); ?></td>
+                                        <td><?php echo htmlspecialchars($lg['channel']); ?></td>
+                                        <td><?php echo htmlspecialchars($lg['message_text']); ?></td>
+                                        <td><?php echo htmlspecialchars($lg['status']); ?></td>
+                                        <td><?php echo htmlspecialchars($lg['created_at'] ?? ''); ?></td>
+                                    </tr>
+                                <?php endwhile; endif; ?>
                             </tbody>
                         </table>
                     </div>
                 </div>
 
             <!-- ==================== USERS ==================== -->
-            <?php elseif ($page == 'users'): ?>
-                <div class="card-banner"><div class="card-banner-title"><i class="fa-solid fa-users-gear"></i> Fayyadamtoota (User Accounts)</div></div>
+            <?php elseif ($page == 'users'):
+                $u_res = $conn->query("SELECT id, username, full_name, role, linked_id FROM users ORDER BY id ASC");
+            ?>
+                <div class="card-banner">
+                    <div class="card-banner-title"><i class="fa-solid fa-users-gear"></i> Fayyadamtoota (User Accounts)</div>
+                </div>
                 <div class="card-body">
-                    <?php if(!empty($msg)): ?><div class="alert alert-error"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
                     <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
-                    <form action="?page=users" method="POST">
+                    <?php if(!empty($msg)): ?><div class="alert alert-danger"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
+                    <form action="?page=users" method="POST" style="margin-bottom:20px;">
                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                         <div class="form-grid">
                             <div class="form-group"><label class="form-label">Username *</label><input type="text" name="new_username" class="form-control" required></div>
@@ -2263,22 +1792,21 @@ if (isset($_POST['submit_settings'])) {
                             <div class="form-group">
                                 <label class="form-label">Role *</label>
                                 <select name="new_role" class="form-select">
-                                    <option value="student">Student</option>
                                     <option value="teacher">Teacher</option>
+                                    <option value="student">Student</option>
                                     <option value="admin">Admin</option>
                                 </select>
                             </div>
-                            <div class="form-group"><label class="form-label">Linked Student/Teacher DB ID</label><input type="number" name="linked_id" class="form-control" placeholder="e.g. 1"></div>
-                            <div class="form-group"><label class="form-label">Password *</label><input type="password" name="new_password" class="form-control" required></div>
+                            <div class="form-group"><label class="form-label">Password *</label><input type="password" name="new_password" class="form-control" minlength="4" required></div>
+                            <div class="form-group"><label class="form-label">Linked Student/Teacher DB ID</label><input type="number" name="linked_id" class="form-control" placeholder="Optional"></div>
                         </div>
-                        <div class="form-actions"><button type="submit" name="submit_user" class="btn-primary-save"><i class="fa-solid fa-user-plus"></i> Create User</button></div>
+                        <button type="submit" name="create_user" class="btn-primary-save"><i class="fa-solid fa-user-plus"></i> Create User</button>
                     </form>
                     <div class="table-responsive">
                         <table class="data-table">
-                            <thead><tr><th>ID</th><th>Username</th><th>Full Name</th><th>Role</th><th>Linked ID</th><th>Reset Password</th><th>Action</th></tr></thead>
+                            <thead><tr><th>ID</th><th>Username</th><th>Full Name</th><th>Role</th><th>Linked ID</th><th>Action</th></tr></thead>
                             <tbody>
-                                <?php $u_res = $conn->query("SELECT id, username, full_name, role, linked_id FROM users ORDER BY id DESC");
-                                if ($u_res) while($u = $u_res->fetch_assoc()): ?>
+                                <?php if ($u_res && $u_res->num_rows > 0): while($u = $u_res->fetch_assoc()): ?>
                                     <tr>
                                         <td><?php echo (int)$u['id']; ?></td>
                                         <td><strong><?php echo htmlspecialchars($u['username']); ?></strong></td>
@@ -2286,92 +1814,49 @@ if (isset($_POST['submit_settings'])) {
                                         <td><?php echo htmlspecialchars($u['role']); ?></td>
                                         <td><?php echo htmlspecialchars($u['linked_id'] ?? '-'); ?></td>
                                         <td>
-                                            <form action="?page=users" method="POST" style="display:flex; gap:6px; align-items:center;">
+                                            <?php if ((int)$u['id'] !== (int)$_SESSION['user_id']): ?>
+                                            <form action="?page=users" method="POST" style="display:inline;" onsubmit="return confirm('Delete user?');">
                                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                                <input type="hidden" name="target_user_id" value="<?php echo (int)$u['id']; ?>">
-                                                <input type="password" name="reset_password" placeholder="New password" class="form-control" style="width:125px; padding:5px 8px; font-size:12px;" minlength="4" required>
-                                                <button type="submit" name="reset_user_password" class="btn-primary-save" style="padding:5px 10px; font-size:12px;"><i class="fa-solid fa-key"></i> Reset</button>
+                                                <input type="hidden" name="delete_user_id" value="<?php echo (int)$u['id']; ?>">
+                                                <button type="submit" class="btn-logout" style="border:none; cursor:pointer; padding:5px 10px;">Delete</button>
                                             </form>
-                                        </td>
-                                        <td>
-                                            <?php if ((int)$u['id'] !== (int)($_SESSION['user_id'] ?? 0)): ?>
-                                                <form action="?page=users" method="POST" style="display:inline;" onsubmit="return confirm('Delete user?');">
-                                                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                                    <input type="hidden" name="delete_user_id" value="<?php echo (int)$u['id']; ?>">
-                                                    <button type="submit" class="btn-logout" style="border:none; cursor:pointer; padding:5px 10px; font-size:12px;">Delete</button>
-                                                </form>
-                                            <?php else: ?>
-                                                <span style="color:#64748b; font-size:12px;">Current User</span>
                                             <?php endif; ?>
                                         </td>
                                     </tr>
-                                <?php endwhile; ?>
+                                <?php endwhile; endif; ?>
                             </tbody>
                         </table>
                     </div>
                 </div>
 
-           <!-- ==================== SETTINGS ==================== -->
-<?php elseif ($page == 'settings'): ?>
-    <div class="card-banner"><div class="card-banner-title"><i class="fa-solid fa-gear"></i> Qindaa'ina Mana Barumsaa (Settings)</div></div>
-    <div class="card-body">
-        <?php if(!empty($msg)): ?><div class="alert alert-error"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
-        <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
-
-        <form action="?page=settings" method="POST" enctype="multipart/form-data">
-            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-            <div class="form-grid">
-                <div class="form-group">
-                    <label class="form-label">School Name *</label>
-                    <input type="text" name="school_name" class="form-control" value="<?php echo htmlspecialchars($school_name); ?>" required>
+            <!-- ==================== SETTINGS ==================== -->
+            <?php elseif ($page == 'settings'): ?>
+                <div class="card-banner">
+                    <div class="card-banner-title"><i class="fa-solid fa-gear"></i> Sajoo (System Settings)</div>
                 </div>
-                <div class="form-group">
-                    <label class="form-label">Academic Year *</label>
-                    <input type="text" name="academic_year" class="form-control" value="<?php echo htmlspecialchars($academic_year); ?>" required>
+                <div class="card-body">
+                    <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
+                    <?php if(!empty($msg)): ?><div class="alert alert-danger"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
+                    <form action="?page=settings" method="POST" enctype="multipart/form-data">
+                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                        <div class="form-grid">
+                            <div class="form-group"><label class="form-label">School Name *</label><input type="text" name="school_name" class="form-control" value="<?php echo htmlspecialchars($school_name); ?>" required></div>
+                            <div class="form-group"><label class="form-label">Academic Year *</label><input type="text" name="academic_year" class="form-control" value="<?php echo htmlspecialchars($academic_year); ?>" required></div>
+                            <div class="form-group"><label class="form-label">System Header Logo (PNG/JPG)</label><input type="file" name="school_logo" class="form-control" accept="image/*"></div>
+                        </div>
+                        <div class="form-actions"><button type="submit" name="save_settings" class="btn-primary-save"><i class="fa-solid fa-floppy-disk"></i> Save Settings</button></div>
+                    </form>
                 </div>
-            </div>
 
-            <div style="margin-top:16px; padding:16px; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc; max-width:540px;">
-                <label class="form-label"><i class="fa-solid fa-image"></i> Asxaa Mana Barumsaa (School Logo)</label>
-                <div style="display:flex; align-items:center; gap:16px; margin-top:10px; flex-wrap:wrap;">
-                    <img id="logoPreview"
-                         src="<?php echo !empty($school_logo) ? htmlspecialchars($school_logo) : 'https://placeholder.com'; ?>"
-                         alt="Logo Preview"
-                         style="width:80px; height:80px; object-fit:cover; border-radius:50%; border:2px solid #0284c7; background:#fff; padding:3px;">
-                    <div style="flex:1; min-width:220px;">
-                        <input type="file" name="school_logo_file" accept="image/png, image/jpeg, image/webp" class="form-control" onchange="previewSelectedLogo(this)">
-                        <p style="font-size:12px; color:#64748b; margin-top:6px;">PNG, JPG, or WEBP (Max 2MB). Updates login, header, and report cards.</p>
-                        <?php if (!empty($school_logo)): ?>
-                            <label style="display:inline-flex; align-items:center; gap:6px; margin-top:8px; font-size:12.5px; color:#dc2626; cursor:pointer;">
-                                <input type="checkbox" name="remove_logo" value="1"> Remove custom logo
-                            </label>
-                        <?php endif; ?>
-                    </div>
-                </div>
-            </div>
-
-            <div class="form-actions" style="margin-top:18px;">
-                <button type="submit" name="submit_settings" class="btn-primary-save"><i class="fa-solid fa-floppy-disk"></i> Save Settings</button>
-            </div>
-        </form>
-
-        <script>
-        function previewSelectedLogo(input) {
-            if (input.files && input.files[0]) {
-                const reader = new FileReader();
-                reader.onload = function(e) {
-                    document.getElementById('logoPreview').src = e.target.result;
-                };
-                reader.readAsDataURL(input.files[0]);
-            }
-        }
-        </script>
-    </div>
-
+            <?php else: ?>
                 <div class="card-body"><p>Page not found.</p></div>
             <?php endif; ?>
+
             </div>
         </main>
     </div>
 </body>
 </html>
+
+
+

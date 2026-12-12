@@ -118,6 +118,16 @@ foreach ($student_extra_cols as $col_name => $col_def) {
         @$conn->query("ALTER TABLE students ADD COLUMN $col_name $col_def");
     }
 }
+// Auto-detect class name column in 'classes' table
+$c_col = 'class_name';
+$c_cols_res = $conn->query("SHOW COLUMNS FROM classes");
+if ($c_cols_res) {
+    $avail_c = [];
+    while ($cc = $c_cols_res->fetch_assoc()) $avail_c[] = $cc['Field'];
+    foreach (['class_name', 'maqaa_daree', 'name', 'title'] as $cand) {
+        if (in_array($cand, $avail_c)) { $c_col = $cand; break; }
+    }
+}
 
 $set_res = $conn->query("SELECT school_name, academic_year, logo_data FROM settings WHERE id = 1");
 if ($set_res && $s_row = $set_res->fetch_assoc()) {
@@ -190,7 +200,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     verify_csrf();
 
     // SCHOOL PROFILE (with Principal Name & Base64 Logo stored safely in DB)
-    $conn->query("CREATE TABLE IF NOT EXISTS school_profile_info (
+        $conn->query("CREATE TABLE IF NOT EXISTS school_profile_info (
         id INT PRIMARY KEY DEFAULT 1,
         school_name VARCHAR(150) DEFAULT 'Barodaa Secondary School',
         principal_name VARCHAR(150) DEFAULT '',
@@ -215,11 +225,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         sport_info VARCHAR(100) DEFAULT '',
         fence_info VARCHAR(100) DEFAULT ''
     )");
-    @$conn->query("ALTER TABLE school_profile_info ADD COLUMN school_name VARCHAR(150) DEFAULT 'Barodaa Secondary School'");
-    @$conn->query("ALTER TABLE school_profile_info ADD COLUMN principal_name VARCHAR(150) DEFAULT ''");
-    @$conn->query("ALTER TABLE school_profile_info ADD COLUMN school_logo LONGTEXT NULL");
     $conn->query("INSERT IGNORE INTO school_profile_info (id) VALUES (1)");
-
     if (isset($_POST['save_school_profile'])) {
         require_role(['admin']);
         $logo_data = $_POST['existing_logo'] ?? '';
@@ -248,17 +254,18 @@ $_POST['water_info'], $_POST['toilet_info'], $_POST['electric_info'], $_POST['sp
 if ($stmt->execute()) $success_msg = "Odeeffannoon School Profile, Daarektaraa fi Logoon ol-kaa'ameera!";
 $stmt->close();
 }
-}    if (isset($_POST['save_class'])) {
+}        if (isset($_POST['save_class'])) {
         require_role(['admin']);
         $c_name = trim($_POST['class_name'] ?? '');
         if ($c_name !== '') {
-            $stmt = $conn->prepare("INSERT INTO classes (class_name) VALUES (?)");
+            $stmt = $conn->prepare("INSERT INTO classes (`$c_col`) VALUES (?)");
             $stmt->bind_param("s", $c_name);
             if ($stmt->execute()) $success_msg = "Class saved successfully!";
             else $msg = "Error: " . htmlspecialchars($stmt->error);
             $stmt->close();
         }
     }
+
     if (isset($_POST['delete_class_id'])) {
         require_role(['admin']);
         $id = (int)$_POST['delete_class_id'];
@@ -823,7 +830,7 @@ $stmt->close();
                     </div>
                 </div>
 
-            <?php elseif ($page == 'school_profile'):
+                      <?php elseif ($page == 'school_profile'):
                 $conn->query("CREATE TABLE IF NOT EXISTS school_profile_info (
                     id INT PRIMARY KEY DEFAULT 1,
                     school_name VARCHAR(150) DEFAULT 'Barodaa Secondary School',
@@ -836,9 +843,6 @@ $stmt->close();
                     lab_info VARCHAR(100) DEFAULT '', ict_info VARCHAR(100) DEFAULT '', office_info VARCHAR(100) DEFAULT '', water_info VARCHAR(100) DEFAULT '',
                     toilet_info VARCHAR(100) DEFAULT '', electric_info VARCHAR(100) DEFAULT '', sport_info VARCHAR(100) DEFAULT '', fence_info VARCHAR(100) DEFAULT ''
                 )");
-                @$conn->query("ALTER TABLE school_profile_info ADD COLUMN school_name VARCHAR(150) DEFAULT 'Barodaa Secondary School'");
-                @$conn->query("ALTER TABLE school_profile_info ADD COLUMN principal_name VARCHAR(150) DEFAULT ''");
-                @$conn->query("ALTER TABLE school_profile_info ADD COLUMN school_logo LONGTEXT NULL");
                 $conn->query("INSERT IGNORE INTO school_profile_info (id) VALUES (1)");
                 $prof = $conn->query("SELECT * FROM school_profile_info WHERE id = 1")->fetch_assoc();
                 $readonly = ($current_role !== 'admin') ? 'readonly' : '';
@@ -972,10 +976,10 @@ $stmt->close();
                     </div>
                 </div>
 
-            <!-- ==================== SECTION ==================== -->
+                       <!-- ==================== SECTION ==================== -->
             <?php elseif ($page == 'section'):
-                $cls_res = $conn->query("SELECT * FROM classes ORDER BY id ASC");
-                $sec_res = $conn->query("SELECT s.*, c.class_name FROM sections s LEFT JOIN classes c ON s.daree_id = c.id ORDER BY s.id ASC");
+                $cls_res = $conn->query("SELECT id, `$c_col` AS class_name FROM classes ORDER BY id ASC");
+                $sec_res = $conn->query("SELECT s.*, c.`$c_col` AS class_name FROM sections s LEFT JOIN classes c ON s.daree_id = c.id ORDER BY s.id ASC");
             ?>
                 <div class="card-banner">
                     <div class="card-banner-title"><i class="fa-solid fa-layer-group"></i> Kutaawwan (Manage Sections)</div>

@@ -26,6 +26,72 @@ function ensure_col($conn, $table, $col, $def) {
         $conn->query("ALTER TABLE `$table` ADD COLUMN `$col` $def");
     }
 }
+// Ensure Online Exam & Result tables exist
+$conn->query("CREATE TABLE IF NOT EXISTS online_exams (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(200) NOT NULL,
+    subject_name VARCHAR(100) NOT NULL,
+    class_id INT NOT NULL,
+    section_name VARCHAR(50) DEFAULT '',
+    duration_mins INT DEFAULT 30,
+    status VARCHAR(20) DEFAULT 'Draft',
+    created_by INT DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+)");
+$conn->query("CREATE TABLE IF NOT EXISTS online_questions (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    exam_id INT NOT NULL,
+    question_text TEXT NOT NULL,
+    option_a VARCHAR(255) NOT NULL,
+    option_b VARCHAR(255) NOT NULL,
+    option_c VARCHAR(255) NOT NULL,
+    option_d VARCHAR(255) NOT NULL,
+    correct_option CHAR(1) NOT NULL,
+    points INT DEFAULT 1
+)");
+$conn->query("CREATE TABLE IF NOT EXISTS online_exam_results (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    exam_id INT NOT NULL,
+    student_id INT NOT NULL,
+    score INT DEFAULT 0,
+    total_points INT DEFAULT 0,
+    submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uniq_exam_stu (exam_id, student_id)
+)");
+
+// Ensure missing columns on existing tables (Online Exam, Exams & Marks)
+ensure_col($conn, 'online_exams', 'title', 'VARCHAR(200) NULL');
+ensure_col($conn, 'online_exams', 'subject_name', 'VARCHAR(100) NULL');
+ensure_col($conn, 'online_exams', 'class_id', 'INT NULL');
+ensure_col($conn, 'online_exams', 'section_name', "VARCHAR(50) DEFAULT ''");
+ensure_col($conn, 'online_exams', 'duration_mins', 'INT DEFAULT 30');
+ensure_col($conn, 'online_exams', 'status', "VARCHAR(20) DEFAULT 'Draft'");
+
+ensure_col($conn, 'online_questions', 'exam_id', 'INT NULL');
+ensure_col($conn, 'online_questions', 'question_text', 'TEXT NULL');
+ensure_col($conn, 'online_questions', 'option_a', 'VARCHAR(255) NULL');
+ensure_col($conn, 'online_questions', 'option_b', 'VARCHAR(255) NULL');
+ensure_col($conn, 'online_questions', 'option_c', 'VARCHAR(255) NULL');
+ensure_col($conn, 'online_questions', 'option_d', 'VARCHAR(255) NULL');
+ensure_col($conn, 'online_questions', 'correct_option', 'CHAR(1) NULL');
+ensure_col($conn, 'online_questions', 'points', 'INT DEFAULT 1');
+
+ensure_col($conn, 'online_exam_results', 'exam_id', 'INT NULL');
+ensure_col($conn, 'online_exam_results', 'student_id', 'INT NULL');
+ensure_col($conn, 'online_exam_results', 'score', 'INT DEFAULT 0');
+ensure_col($conn, 'online_exam_results', 'total_points', 'INT DEFAULT 0');
+
+ensure_col($conn, 'exams', 'exam_name', 'VARCHAR(150) NULL');
+ensure_col($conn, 'exams', 'term', 'VARCHAR(50) NULL');
+ensure_col($conn, 'exams', 'academic_year', 'VARCHAR(50) NULL');
+ensure_col($conn, 'exams', 'start_date', 'DATE NULL');
+ensure_col($conn, 'exams', 'end_date', 'DATE NULL');
+ensure_col($conn, 'exams', 'duration_mins', 'INT DEFAULT 60');
+
+ensure_col($conn, 'marks', 'student_id', 'INT NULL');
+ensure_col($conn, 'marks', 'exam_id', 'INT NULL');
+ensure_col($conn, 'marks', 'subject_id', 'INT NULL');
+ensure_col($conn, 'marks', 'mark_obtained', 'DECIMAL(6,2) DEFAULT 0');
 
 $conn->query("CREATE TABLE IF NOT EXISTS voice_sms_logs (
     id INT AUTO_INCREMENT PRIMARY KEY,

@@ -68,6 +68,7 @@ ensure_col($conn, 'online_exams', 'class_id', 'INT NULL');
 ensure_col($conn, 'online_exams', 'section_name', "VARCHAR(50) DEFAULT ''");
 ensure_col($conn, 'online_exams', 'duration_mins', 'INT DEFAULT 30');
 ensure_col($conn, 'online_exams', 'status', "VARCHAR(20) DEFAULT 'Draft'");
+ensure_col($conn, 'students', 'reg_date', 'DATE NULL');
 
 ensure_col($conn, 'online_questions', 'exam_id', 'INT NULL');
 ensure_col($conn, 'online_questions', 'question_text', 'TEXT NULL');

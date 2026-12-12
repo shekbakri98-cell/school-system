@@ -19,11 +19,13 @@ if ($conn->connect_error) {
     die("Database connection failed: " . htmlspecialchars($conn->connect_error));
 }
 $conn->set_charset("utf8mb4");
-// Auto-ensure all required tables & columns exist safely (PHP 8 compatible)
 function ensure_col($conn, $table, $col, $def) {
-    $res = $conn->query("SHOW COLUMNS FROM `$table` LIKE '$col'");
-    if ($res && $res->num_rows === 0) {
-        $conn->query("ALTER TABLE `$table` ADD COLUMN `$col` $def");
+    $t_chk = $conn->query("SHOW TABLES LIKE '$table'");
+    if ($t_chk && $t_chk->num_rows > 0) {
+        $res = $conn->query("SHOW COLUMNS FROM `$table` LIKE '$col'");
+        if ($res && $res->num_rows === 0) {
+            $conn->query("ALTER TABLE `$table` ADD COLUMN `$col` $def");
+        }
     }
 }
 // Ensure Online Exam & Result tables exist

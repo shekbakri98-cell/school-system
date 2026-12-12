@@ -360,17 +360,27 @@ $_POST['water_info'], $_POST['toilet_info'], $_POST['electric_info'], $_POST['sp
 if ($stmt->execute()) $success_msg = "Odeeffannoon School Profile, Daarektaraa fi Logoon ol-kaa'ameera!";
 $stmt->close();
 }
-}        if (isset($_POST['save_class'])) {
+}            if (isset($_POST['save_class'])) {
         require_role(['admin']);
         $c_name = trim($_POST['class_name'] ?? '');
         if ($c_name !== '') {
-            $stmt = $conn->prepare("INSERT INTO classes (`$c_col`) VALUES (?)");
-            $stmt->bind_param("s", $c_name);
-            if ($stmt->execute()) $success_msg = "Class saved successfully!";
-            else $msg = "Error: " . htmlspecialchars($stmt->error);
+            $has_md = $conn->query("SHOW COLUMNS FROM classes LIKE 'maqaa_daree'");
+            if ($has_md && $has_md->num_rows > 0) {
+                $stmt = $conn->prepare("INSERT INTO classes (class_name, maqaa_daree) VALUES (?, ?)");
+                $stmt->bind_param("ss", $c_name, $c_name);
+            } else {
+                $stmt = $conn->prepare("INSERT INTO classes (class_name) VALUES (?)");
+                $stmt->bind_param("s", $c_name);
+            }
+            try {
+                if ($stmt->execute()) $success_msg = "Class saved successfully!";
+            } catch (mysqli_sql_exception $e) {
+                $msg = "Error: Daree kun durumaan galmaa'eera (" . htmlspecialchars($c_name) . ").";
+            }
             $stmt->close();
         }
     }
+
 
     if (isset($_POST['delete_class_id'])) {
         require_role(['admin']);

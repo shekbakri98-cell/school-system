@@ -2108,61 +2108,50 @@ $stmt->close();
                                     <div class="form-group"><label class="form-label">Option B *</label><input type="text" name="option_b" class="form-control" required></div>
                                     <div class="form-group"><label class="form-label">Option C *</label><input type="text" name="option_c" class="form-control" required></div>
                                     <div class="form-group"><label class="form-label">Option D *</label><input type="text" name="option_d" class="form-control" required></div>
-                                                                       <div class="form-group">
+                                    <div class="form-group">
                                         <label class="form-label">Correct Answer *</label>
                                         <select name="correct_option" class="form-select">
-                                            <option value="A">Option A</option>
-                                            <option value="B">Option B</option>
-                                            <option value="C">Option C</option>
-                                            <option value="D">Option D</option>
+                                            <option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option>
                                         </select>
                                     </div>
-                                    <div class="form-group"><label class="form-label">Points</label><input type="number" name="points" class="form-control" value="1" min="1"></div>
+                                    <div class="form-group"><label class="form-label">Points *</label><input type="number" name="points" class="form-control" value="1" min="1" required></div>
                                 </div>
                                 <button type="submit" name="add_online_question" class="btn-primary-save" style="margin-top:10px;"><i class="fa-solid fa-plus"></i> Add Question</button>
                             </form>
 
-                            <form action="?page=online_exam&manage_q=<?php echo $me_id; ?>" method="POST" enctype="multipart/form-data" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:10px; padding-top:10px; border-top:1px dashed #93c5fd;">
-                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                <input type="hidden" name="exam_id" value="<?php echo $me_id; ?>">
-                                <input type="file" name="csv_file" accept=".csv" required>
-                                <button type="submit" name="import_online_csv" class="btn-primary-save"><i class="fa-solid fa-file-csv"></i> Bulk Import CSV</button>
-                                <a href="index.php?download_sample_csv=1" style="font-size:13px; color:#1d4ed8; font-weight:600;">Download Sample CSV</a>
-                                <a href="index.php?download_sample_docx=1" style="font-size:13px; color:#2563eb; font-weight:600; text-decoration:underline;"><i class="fa-solid fa-file-word"></i> Download Sample Word (.docx)</a>
-                            </form>
+                           <!-- Existing CSV Upload Form -->
+<form action="?page=online_exam&manage_q=<?php echo $me_id; ?>" method="POST" enctype="multipart/form-data" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:12px;">
+    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+    <input type="hidden" name="exam_id" value="<?php echo $me_id; ?>">
+    <input type="file" name="csv_file" accept=".csv" required>
+    <button type="submit" name="import_online_csv" class="btn-primary-save"><i class="fa-solid fa-file-csv"></i> Bulk Import CSV</button>
+    <a href="index.php?download_sample_csv=1" style="font-size:13px; color:#1d4ed8; font-weight:600;">Download Sample CSV</a>
+    <a href="index.php?download_sample_docx=1" style="font-size:13px; color:#2563eb; font-weight:600; text-decoration:underline;">
+        <i class="fa-solid fa-file-word"></i> Download Sample Word (.docx)
+    </a>
+</form>
 
-                            <form action="?page=online_exam&manage_q=<?php echo $me_id; ?>" method="POST" enctype="multipart/form-data" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:14px; padding-top:10px; border-top:1px dashed #93c5fd;">
-                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                <input type="hidden" name="exam_id" value="<?php echo $me_id; ?>">
-                                <input type="file" name="docx_file" accept=".docx" required>
-                                <button type="submit" name="import_docx_questions" class="btn-primary-save"><i class="fa-solid fa-file-word"></i> Bulk Import Word (.docx)</button>
-                            </form>
+<!-- Word (.docx) Upload Form -->
+<form action="?page=online_exam&manage_q=<?php echo $me_id; ?>" method="POST" enctype="multipart/form-data" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:10px; padding-top:10px; border-top:1px dashed #cbd5e1;">
+    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+    <input type="hidden" name="exam_id" value="<?php echo $me_id; ?>">
+    <input type="file" name="docx_file" accept=".docx" required>
+    <button type="submit" name="import_docx_questions" class="btn-primary-save"><i class="fa-solid fa-file-word"></i> Bulk Import Word (.docx)</button>
+</form>
 
                             <div class="table-responsive">
                                 <table class="data-table">
-                                    <thead><tr><th>#</th><th>Question</th><th>A</th><th>B</th><th>C</th><th>D</th><th>Ans</th><th>Pts</th><th>Action</th></tr></thead>
+                                    <thead><tr><th>#</th><th>Question</th><th>Options</th><th>Ans</th><th>Pts</th></tr></thead>
                                     <tbody>
-                                        <?php if ($mq_res && $mq_res->num_rows > 0): $qn = 1; while($q = $mq_res->fetch_assoc()): ?>
+                                        <?php $qn = 1; if ($mq_res) while($q = $mq_res->fetch_assoc()): ?>
                                             <tr>
                                                 <td><?php echo $qn++; ?></td>
                                                 <td><?php echo htmlspecialchars($q['question_text']); ?></td>
-                                                <td><?php echo htmlspecialchars($q['option_a']); ?></td>
-                                                <td><?php echo htmlspecialchars($q['option_b']); ?></td>
-                                                <td><?php echo htmlspecialchars($q['option_c']); ?></td>
-                                                <td><?php echo htmlspecialchars($q['option_d']); ?></td>
+                                                <td style="font-size:12.5px;">A: <?php echo htmlspecialchars($q['option_a']); ?> | B: <?php echo htmlspecialchars($q['option_b']); ?> | C: <?php echo htmlspecialchars($q['option_c']); ?> | D: <?php echo htmlspecialchars($q['option_d']); ?></td>
                                                 <td><strong><?php echo htmlspecialchars($q['correct_option']); ?></strong></td>
                                                 <td><?php echo (int)$q['points']; ?></td>
-                                                <td>
-                                                    <form action="?page=online_exam&manage_q=<?php echo $me_id; ?>" method="POST" onsubmit="return confirm('Delete question?');">
-                                                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                                        <input type="hidden" name="delete_question_id" value="<?php echo (int)$q['id']; ?>">
-                                                        <button type="submit" class="btn-logout" style="border:none; cursor:pointer; padding:4px 8px;">Delete</button>
-                                                    </form>
-                                                </td>
                                             </tr>
-                                        <?php endwhile; else: ?>
-                                            <tr><td colspan="9" style="text-align:center;">No questions added yet.</td></tr>
-                                        <?php endif; ?>
+                                        <?php endwhile; ?>
                                     </tbody>
                                 </table>
                             </div>
@@ -2170,9 +2159,9 @@ $stmt->close();
                         <?php endif; endif; ?>
 
                         <h3 style="color:#0f2942; margin-bottom:10px;">2. Online Exams List</h3>
-                        <div class="table-responsive" style="margin-bottom:20px;">
+                        <div class="table-responsive">
                             <table class="data-table">
-                                <thead><tr><th>Title</th><th>Subject</th><th>Class / Stream</th><th>Duration</th><th>Questions</th><th>Status</th><th>Actions</th></tr></thead>
+                                <thead><tr><th>Title</th><th>Subject</th><th>Class</th><th>Duration</th><th>Questions</th><th>Status</th><th>Actions</th></tr></thead>
                                 <tbody>
                                     <?php if ($oe_res && $oe_res->num_rows > 0): while($oe = $oe_res->fetch_assoc()): ?>
                                         <tr>
@@ -2190,7 +2179,6 @@ $stmt->close();
                                                     <input type="hidden" name="new_status" value="<?php echo $oe['status']==='Published'?'Draft':'Published'; ?>">
                                                     <button type="submit" name="toggle_online_exam_status" class="btn-reset" style="padding:4px 9px; font-size:12px; cursor:pointer;"><?php echo $oe['status']==='Published'?'Unpublish':'Publish'; ?></button>
                                                 </form>
-                                                <a href="?page=online_exam&view_results=<?php echo (int)$oe['id']; ?>" class="btn-reset" style="padding:4px 9px; font-size:12px; text-decoration:none;">Results</a>
                                                 <form action="?page=online_exam" method="POST" style="display:inline;" onsubmit="return confirm('Delete exam?');">
                                                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                                                     <input type="hidden" name="delete_online_exam_id" value="<?php echo (int)$oe['id']; ?>">
@@ -2202,48 +2190,6 @@ $stmt->close();
                                 </tbody>
                             </table>
                         </div>
-
-                                            <?php if (isset($_GET['view_results'])):
-                            $vr_id = (int)$_GET['view_results'];
-                            ensure_col($conn, 'online_exam_results', 'section_submitted', 'VARCHAR(50) NULL');
-                            ensure_col($conn, 'online_exam_results', 'stream_submitted', 'VARCHAR(50) NULL');
-                            $res_list = $conn->query("SELECT r.*, s.student_id AS stu_code, s.first_name, s.last_name, s.section_name AS db_section FROM online_exam_results r LEFT JOIN students s ON r.student_id = s.id WHERE r.exam_id = $vr_id ORDER BY r.score DESC");
-                        ?>
-                        <div style="background:#f0fdf4; border:1px solid #86efac; border-radius:8px; padding:18px; margin-bottom:20px;">
-                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                                <h3 style="color:#166534;">Exam Results (Exam #<?php echo $vr_id; ?>)</h3>
-                                <a href="?page=online_exam" class="btn-reset" style="padding:5px 10px;">Close</a>
-                            </div>
-                            <div class="table-responsive">
-                                <table class="data-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Student ID</th>
-                                            <th>Full Name</th>
-                                            <th>Kutaa (Section)</th>
-                                            <th>Stream</th>
-                                            <th>Score</th>
-                                            <th>Submitted At</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <?php if ($res_list && $res_list->num_rows > 0): while($rl = $res_list->fetch_assoc()): ?>
-                                            <tr>
-                                                <td><strong><?php echo htmlspecialchars($rl['stu_code'] ?? $rl['student_id']); ?></strong></td>
-                                                <td><?php echo htmlspecialchars(trim(($rl['first_name'] ?? '') . ' ' . ($rl['last_name'] ?? '')) ?: 'Student #' . $rl['student_id']); ?></td>
-                                                <td><?php echo htmlspecialchars(!empty($rl['section_submitted']) ? $rl['section_submitted'] : ($rl['db_section'] ?? '-')); ?></td>
-                                                <td><?php echo htmlspecialchars(!empty($rl['stream_submitted']) ? $rl['stream_submitted'] : '-'); ?></td>
-                                                <td><strong><?php echo (int)$rl['score'] . ' / ' . (int)$rl['total_points']; ?></strong></td>
-                                                <td><?php echo htmlspecialchars($rl['submitted_at']); ?></td>
-                                            </tr>
-                                        <?php endwhile; else: ?>
-                                            <tr><td colspan="6" style="text-align:center;">No submissions yet.</td></tr>
-                                        <?php endif; ?>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                        <?php endif; ?>
 
                                         <?php else:
                         $stu_id = (int)($_SESSION['linked_id'] ?? 0);
@@ -2316,7 +2262,7 @@ $stmt->close();
                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                                 <input type="hidden" name="exam_id" value="<?php echo $tid; ?>">
                                 <input type="hidden" name="submit_online_exam" value="1">
-                                <?php $num = 1; if ($qs): while($q = $qs->fetch_assoc()): ?>
+                                <?php $num = 1; if ($qs) while($q = $qs->fetch_assoc()): ?>
                                     <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px; margin-bottom:14px;">
                                         <p style="font-weight:700; margin-bottom:10px;"><?php echo $num++; ?>. <?php echo htmlspecialchars($q['question_text']); ?> (<?php echo (int)$q['points']; ?> pts)</p>
                                         <label style="display:block; margin-bottom:6px; cursor:pointer;"><input type="radio" name="ans[<?php echo (int)$q['id']; ?>]" value="A"> A) <?php echo htmlspecialchars($q['option_a']); ?></label>
@@ -2324,7 +2270,7 @@ $stmt->close();
                                         <label style="display:block; margin-bottom:6px; cursor:pointer;"><input type="radio" name="ans[<?php echo (int)$q['id']; ?>]" value="C"> C) <?php echo htmlspecialchars($q['option_c']); ?></label>
                                         <label style="display:block; cursor:pointer;"><input type="radio" name="ans[<?php echo (int)$q['id']; ?>]" value="D"> D) <?php echo htmlspecialchars($q['option_d']); ?></label>
                                     </div>
-                                <?php endwhile; endif; ?>
+                                <?php endwhile; ?>
                                 <button type="submit" name="submit_online_exam" class="btn-primary-save"><i class="fa-solid fa-paper-plane"></i> Submit Exam</button>
                             </form>
                             <script>
@@ -2339,16 +2285,17 @@ $stmt->close();
                             </script>
                         <?php else: ?>
                             <div class="alert alert-danger">Qormaanni kun Stream keessaniif hin hayyamamne ykn durumaan qoramtanittu.</div>
-                        <?php endif; ?>
-                    <?php else:
-                        $pub_res = $conn->query("SELECT oe.*, c.`$c_col` AS class_name, r.score, r.total_points FROM online_exams oe LEFT JOIN classes c ON oe.class_id = c.id LEFT JOIN online_exam_results r ON r.exam_id = oe.id AND r.student_id = $stu_id WHERE $stream_cond ORDER BY oe.id DESC");
-                    ?>
+                        <?php endif; else:
+                            $pub_res = $conn->query("SELECT oe.*, c.`$c_col` AS class_name, r.score, r.total_points FROM online_exams oe LEFT JOIN classes c ON oe.class_id = c.id LEFT JOIN online_exam_results r ON r.exam_id = oe.id AND r.student_id = $stu_id WHERE $stream_cond ORDER BY oe.id DESC");
+                        ?>
                             <div style="background:#eff6ff; border:1px solid #bfdbfe; padding:10px 14px; border-radius:8px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                                 <span style="font-size:13.5px; color:#1e3a8a;">
                                     <strong>Student ID:</strong> <?php echo htmlspecialchars($v_sid); ?> &nbsp;|&nbsp;
                                     <strong>Kutaa:</strong> <?php echo htmlspecialchars($v_sec); ?> &nbsp;|&nbsp;
                                     <strong>Stream:</strong> <?php echo htmlspecialchars($v_stream); ?>
                                 </span>
+                                <form action="?page=online_exam" method="POST" style="display:inline;">
+                                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                                     <button type="submit" name="reset_exam_verification" class="btn-reset" style="padding:4px 10px; font-size:12px;">Jijjiiri (Change)</button>
                                 </form>
                             </div>
@@ -2386,7 +2333,7 @@ $stmt->close();
                                                 <td colspan="6" style="text-align:center;">Qormaanni Stream keessaniif gadhiifame amma hin jiru.</td>
                                             </tr>
                                         <?php endif; ?>
-                                                                       </tbody>
+                                    </tbody>
                                 </table>
                             </div>
                         <?php endif; ?>
@@ -2395,7 +2342,6 @@ $stmt->close();
 
             <!-- ==================== MARK MANAGE ==================== -->
             <?php elseif ($page == 'mark_manage'):
-
                 $ex_res  = $conn->query("SELECT * FROM exams ORDER BY id DESC");
                 $sub_res = $conn->query("SELECT sb.*, c.class_name FROM subjects sb LEFT JOIN classes c ON sb.class_id = c.id ORDER BY sb.id ASC");
                 $sel_ex  = (int)($_GET['exam_id'] ?? 0);

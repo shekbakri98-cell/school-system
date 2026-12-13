@@ -2203,9 +2203,7 @@ $stmt->close();
                             </table>
                         </div>
 
-                        <?php if (isset($_GET['view_results'])):
-                            $vr_id = (int)$_GET['view_results'];
-                        <?php if (isset($_GET['view_results'])):
+                                            <?php if (isset($_GET['view_results'])):
                             $vr_id = (int)$_GET['view_results'];
                             ensure_col($conn, 'online_exam_results', 'section_submitted', 'VARCHAR(50) NULL');
                             ensure_col($conn, 'online_exam_results', 'stream_submitted', 'VARCHAR(50) NULL');
@@ -2248,6 +2246,7 @@ $stmt->close();
                         <?php endif; ?>
 
                     <?php else:
+
                         $stu_id = (int)($_SESSION['linked_id'] ?? 0);
                         if ($stu_id <= 0) {
                             $u_row = $conn->query("SELECT id FROM students WHERE student_id = '" . $conn->real_escape_string($_SESSION['username'] ?? '') . "'")->fetch_assoc();

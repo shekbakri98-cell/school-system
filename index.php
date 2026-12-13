@@ -173,6 +173,80 @@ if (isset($_GET['logout'])) {
     header("Location: index.php");
     exit();
 }
+if (isset($_GET['download_sample_docx'])) {
+    if (!class_exists('ZipArchive')) {
+        die("ZipArchive extension is required to generate .docx files.");
+    }
+
+    $lines = [
+        "1. What is the capital city of Ethiopia?",
+        "A) Adama",
+        "B) Addis Ababa",
+        "C) Jimma",
+        "D) Hawassa",
+        "Answer: B",
+        "Points: 2",
+        "",
+        "2. Which organ pumps blood throughout the human body?",
+        "A) Lungs",
+        "B) Liver",
+        "C) Heart",
+        "D) Brain",
+        "Answer: C",
+        "Points: 2",
+        "",
+        "3. Which of the following is hardware rather than software?",
+        "A) Windows 10",
+        "B) Linux",
+        "C) Ubuntu",
+        "D) RAM",
+        "Answer: D",
+        "Points: 1"
+    ];
+
+    $paragraphs = "";
+    foreach ($lines as $line) {
+        if ($line === "") {
+            $paragraphs .= "<w:p/>";
+        } else {
+            $safe = htmlspecialchars($line, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+            $paragraphs .= "<w:p><w:r><w:t xml:space=\"preserve\">{$safe}</w:t></w:r></w:p>";
+        }
+    }
+
+    $document_xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        . '<w:document xmlns:w="http://openxmlformats.org">'
+        . '<w:body>' . $paragraphs . '</w:body></w:document>';
+
+    $content_types = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        . '<Types xmlns="http://openxmlformats.org">'
+        . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        . '<Default Extension="xml" ContentType="application/xml"/>'
+        . '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+        . '</Types>';
+
+    $rels_xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        . '<Relationships xmlns="http://openxmlformats.org">'
+        . '<Relationship Id="rId1" Type="http://openxmlformats.org" Target="word/document.xml"/>'
+        . '</Relationships>';
+
+    $tmp_file = tempnam(sys_get_temp_dir(), 'docx_');
+    $zip = new ZipArchive();
+    if ($zip->open($tmp_file, ZipArchive::OVERWRITE) === true) {
+        $zip->addFromString('[Content_Types].xml', $content_types);
+        $zip->addFromString('_rels/.rels', $rels_xml);
+        $zip->addFromString('word/document.xml', $document_xml);
+        $zip->close();
+
+        header('Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+        header('Content-Disposition: attachment; filename="sample_exam_questions.docx"');
+        header('Content-Length: ' . filesize($tmp_file));
+        readfile($tmp_file);
+        unlink($tmp_file);
+        exit;
+    }
+}
+
 $auth_error = "";
 if (isset($_GET['session_expired'])) {
     $auth_error = "Session expired. Please sign in again.";
@@ -724,29 +798,58 @@ $stmt->close();
         }
     }
 
-    if (isset($_POST['import_online_csv']) && isset($_FILES['csv_file'])) {
+      if (isset($_POST['import_online_csv']) && isset($_FILES['csv_file'])) {
         require_role(['admin', 'teacher']);
-        $eid = (int)$_POST['exam_id'];
-        if ($_FILES['csv_file']['error'] === UPLOAD_ERR_OK && $eid > 0) {
-            $fh = fopen($_FILES['csv_file']['tmp_name'], 'r');
-            $row_idx = 0; $added = 0;
-            $stmt = $conn->prepare("INSERT INTO online_questions (exam_id, question_text, option_a, option_b, option_c, option_d, correct_option, points) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-            while (($data = fgetcsv($fh)) !== false) {
-                $row_idx++;
-                if ($row_idx === 1 && stripos($data[0] ?? '', 'question') !== false) continue;
-                if (count($data) < 6) continue;
-                $qtxt = trim($data[0]);
-                $oa = trim($data[1]); $ob = trim($data[2]); $oc = trim($data[3]); $od = trim($data[4]);
-                $corr = strtoupper(trim($data[5]));
-                $pts = max(1, (int)($data[6] ?? 1));
-                if ($qtxt !== '' && in_array($corr, ['A', 'B', 'C', 'D'])) {
-                    $stmt->bind_param("issssssi", $eid, $qtxt, $oa, $ob, $oc, $od, $corr, $pts);
-                    if ($stmt->execute()) $added++;
+        $exam_id = (int)($_POST['exam_id'] ?? 0);
+
+        if ($exam_id > 0 && $_FILES['csv_file']['error'] === UPLOAD_ERR_OK) {
+            $handle = fopen($_FILES['csv_file']['tmp_name'], 'r');
+            if ($handle !== false) {
+                $inserted = 0;
+                $skipped  = 0;
+                $row_num  = 0;
+
+                $chk_stmt = $conn->prepare("SELECT id FROM online_questions WHERE exam_id = ? AND LOWER(TRIM(question_text)) = LOWER(TRIM(?)) LIMIT 1");
+                $ins_stmt = $conn->prepare("INSERT INTO online_questions (exam_id, question_text, option_a, option_b, option_c, option_d, correct_option, points) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+
+                while (($row = fgetcsv($handle)) !== false) {
+                    $row_num++;
+                    if (count($row) < 6) continue;
+
+                    $q_text = trim($row[0]);
+                    if ($row_num === 1 && stripos($q_text, 'question') !== false) continue;
+
+                    $opt_a = trim($row[1]);
+                    $opt_b = trim($row[2]);
+                    $opt_c = trim($row[3]);
+                    $opt_d = trim($row[4]);
+                    $ans   = strtoupper(trim($row[5]));
+                    $pts   = isset($row[6]) && (int)$row[6] > 0 ? (int)$row[6] : 1;
+
+                    if (!in_array($ans, ['A', 'B', 'C', 'D'], true)) $ans = 'A';
+                    if ($q_text === '' || $opt_a === '' || $opt_b === '') continue;
+
+                    $chk_stmt->bind_param("is", $exam_id, $q_text);
+                    $chk_stmt->execute();
+                    $chk_stmt->store_result();
+
+                    if ($chk_stmt->num_rows > 0) {
+                        $skipped++;
+                    } else {
+                        $ins_stmt->bind_param("issssssi", $exam_id, $q_text, $opt_a, $opt_b, $opt_c, $opt_d, $ans, $pts);
+                        if ($ins_stmt->execute()) $inserted++;
+                    }
                 }
+
+                fclose($handle);
+                $chk_stmt->close();
+                $ins_stmt->close();
+                $success_msg = "CSV import finished: $inserted added, $skipped duplicate(s) skipped.";
+            } else {
+                $msg = "Error: Could not open CSV file.";
             }
-            fclose($fh);
-            $stmt->close();
-            $success_msg = "Imported $added questions from CSV!";
+        } else {
+            $msg = "Error: Please select a valid CSV file.";
         }
     }
 
@@ -1928,13 +2031,25 @@ $stmt->close();
                                 <button type="submit" name="add_online_question" class="btn-primary-save" style="margin-top:10px;"><i class="fa-solid fa-plus"></i> Add Question</button>
                             </form>
 
-                            <form action="?page=online_exam&manage_q=<?php echo $me_id; ?>" method="POST" enctype="multipart/form-data" style="border-top:1px solid #bfdbfe; padding-top:12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                <input type="hidden" name="exam_id" value="<?php echo $me_id; ?>">
-                                <input type="file" name="csv_file" accept=".csv" required>
-                                <button type="submit" name="import_online_csv" class="btn-primary-save"><i class="fa-solid fa-file-csv"></i> Bulk Import CSV</button>
-                                <a href="index.php?download_sample_csv=1" style="font-size:13px; color:#1d4ed8; font-weight:600;">Download Sample CSV</a>
-                            </form>
+                           <!-- Existing CSV Upload Form -->
+<form action="?page=online_exam&manage_q=<?php echo $me_id; ?>" method="POST" enctype="multipart/form-data" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:12px;">
+    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+    <input type="hidden" name="exam_id" value="<?php echo $me_id; ?>">
+    <input type="file" name="csv_file" accept=".csv" required>
+    <button type="submit" name="import_online_csv" class="btn-primary-save"><i class="fa-solid fa-file-csv"></i> Bulk Import CSV</button>
+    <a href="index.php?download_sample_csv=1" style="font-size:13px; color:#1d4ed8; font-weight:600;">Download Sample CSV</a>
+    <a href="index.php?download_sample_docx=1" style="font-size:13px; color:#2563eb; font-weight:600; text-decoration:underline;">
+        <i class="fa-solid fa-file-word"></i> Download Sample Word (.docx)
+    </a>
+</form>
+
+<!-- Word (.docx) Upload Form -->
+<form action="?page=online_exam&manage_q=<?php echo $me_id; ?>" method="POST" enctype="multipart/form-data" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:10px; padding-top:10px; border-top:1px dashed #cbd5e1;">
+    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+    <input type="hidden" name="exam_id" value="<?php echo $me_id; ?>">
+    <input type="file" name="docx_file" accept=".docx" required>
+    <button type="submit" name="import_docx_questions" class="btn-primary-save"><i class="fa-solid fa-file-word"></i> Bulk Import Word (.docx)</button>
+</form>
 
                             <div class="table-responsive">
                                 <table class="data-table">

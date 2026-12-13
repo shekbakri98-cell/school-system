@@ -538,6 +538,89 @@ $stmt->close();
         }
         $stmt->close();
     }
+    if (isset($_POST['update_class'])) {
+        require_role(['admin']);
+        $id     = (int)($_POST['edit_id'] ?? 0);
+        $c_name = trim($_POST['class_name'] ?? '');
+        if ($id > 0 && $c_name !== '') {
+            $has_md = $conn->query("SHOW COLUMNS FROM classes LIKE 'maqaa_daree'");
+            if ($has_md && $has_md->num_rows > 0) {
+                $stmt = $conn->prepare("UPDATE classes SET class_name = ?, maqaa_daree = ? WHERE id = ?");
+                $stmt->bind_param("ssi", $c_name, $c_name, $id);
+            } else {
+                $stmt = $conn->prepare("UPDATE classes SET class_name = ? WHERE id = ?");
+                $stmt->bind_param("si", $c_name, $id);
+            }
+            try {
+                if ($stmt->execute()) $success_msg = "Class updated successfully!";
+            } catch (mysqli_sql_exception $e) {
+                $msg = "Error: Daree kun durumaan galmaa'eera (" . htmlspecialchars($c_name) . ").";
+            }
+            $stmt->close();
+        }
+    }
+
+    if (isset($_POST['update_section'])) {
+        require_role(['admin']);
+        $id     = (int)($_POST['edit_id'] ?? 0);
+        $c_id   = (int)($_POST['class_id'] ?? 0);
+        $s_name = trim($_POST['section_name'] ?? '');
+        $cap    = (int)($_POST['capacity'] ?? 45);
+        if ($id > 0 && $c_id > 0 && $s_name !== '') {
+            $stmt = $conn->prepare("UPDATE sections SET daree_id = ?, maqaa_kutaa = ?, baayina_barataa = ? WHERE id = ?");
+            $stmt->bind_param("isii", $c_id, $s_name, $cap, $id);
+            if ($stmt->execute()) $success_msg = "Section updated successfully!";
+            else $msg = "Error: " . htmlspecialchars($stmt->error);
+            $stmt->close();
+        }
+    }
+
+    if (isset($_POST['update_subject'])) {
+        require_role(['admin']);
+        $id     = (int)($_POST['edit_id'] ?? 0);
+        $c_id   = (int)($_POST['class_id'] ?? 0);
+        $sub_nm = trim($_POST['subject_name'] ?? '');
+        $t_id   = !empty($_POST['teacher_id']) ? (int)$_POST['teacher_id'] : null;
+        if ($id > 0 && $c_id > 0 && $sub_nm !== '') {
+            $stmt = $conn->prepare("UPDATE subjects SET class_id = ?, subject_name = ?, teacher_id = ? WHERE id = ?");
+            $stmt->bind_param("isii", $c_id, $sub_nm, $t_id, $id);
+            if ($stmt->execute()) $success_msg = "Subject updated successfully!";
+            else $msg = "Error: " . htmlspecialchars($stmt->error);
+            $stmt->close();
+        }
+    }
+
+    if (isset($_POST['update_student'])) {
+        require_role(['admin']);
+        $id       = (int)($_POST['edit_id'] ?? 0);
+        $c_id     = !empty($_POST['class_id']) ? (int)$_POST['class_id'] : null;
+        $sec      = trim($_POST['stream'] ?? '');
+        $sid      = trim($_POST['student_id'] ?? '');
+        $fname    = trim($_POST['first_name'] ?? '');
+        $lname    = trim($_POST['last_name'] ?? '');
+        $gender   = $_POST['gender'] ?? 'Male';
+        $fan_num  = trim($_POST['fan_number'] ?? '');
+        $addr     = trim($_POST['address'] ?? '');
+        $g_name   = trim($_POST['maqaa_wabii'] ?? '');
+        $g_phone  = trim($_POST['bilbila_wabii'] ?? '');
+
+        if ($fan_num !== '' && !preg_match('/^\d{16}$/', $fan_num)) {
+            $msg = "Error: FAN Number must be exactly 16 digits.";
+        } elseif ($id > 0) {
+            $stmt = $conn->prepare("UPDATE students SET student_id=?, first_name=?, last_name=?, gender=?, class_id=?, section_name=?, phone=?, address=?, fan_number=?, maqaa_wabii=?, bilbila_wabii=? WHERE id=?");
+            $stmt->bind_param("ssssissssssi", $sid, $fname, $lname, $gender, $c_id, $sec, $g_phone, $addr, $fan_num, $g_name, $g_phone, $id);
+            try {
+                if ($stmt->execute()) $success_msg = "Student record updated successfully!";
+            } catch (mysqli_sql_exception $e) {
+                if ($e->getCode() === 1062) {
+                    $msg = "Error: Student ID kun durumaan galmaa'eera (" . htmlspecialchars($sid) . ").";
+                } else {
+                    $msg = "Error: " . htmlspecialchars($e->getMessage());
+                }
+            }
+            $stmt->close();
+        }
+    }
 
     if (isset($_POST['save_attendance'])) {
         require_role(['admin', 'teacher']);
@@ -1491,8 +1574,6 @@ $stmt->close();
                     <div class="table-responsive">
                         <table class="data-table">
                             <thead><tr><th>DB ID</th><th>Student ID</th><th>FAN Number</th><th>Maqaa Barataa</th><th>Saala</th><th>Daree / Kutaa</th><th>Maqaa Wabii</th><th>Bilbila Wabii</th><?php if ($current_role === 'admin') echo '<th>Action</th>'; ?></tr></thead>
-                            <tbody>
-                                <?php if ($stu_res && $stu_res->num_rows > 0): while($st = $stu_res->fetch_assoc()): ?>
                             <tbody>
                                 <?php if ($stu_res && $stu_res->num_rows > 0): while($st = $stu_res->fetch_assoc()): ?>
                                     <tr>

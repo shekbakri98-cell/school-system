@@ -2386,7 +2386,7 @@ $stmt->close();
                                                 <td colspan="6" style="text-align:center;">Qormaanni Stream keessaniif gadhiifame amma hin jiru.</td>
                                             </tr>
                                         <?php endif; ?>
-                                    </tbody>
+                                                                       </tbody>
                                 </table>
                             </div>
                         <?php endif; ?>
@@ -2395,6 +2395,7 @@ $stmt->close();
 
             <!-- ==================== MARK MANAGE ==================== -->
             <?php elseif ($page == 'mark_manage'):
+
                 $ex_res  = $conn->query("SELECT * FROM exams ORDER BY id DESC");
                 $sub_res = $conn->query("SELECT sb.*, c.class_name FROM subjects sb LEFT JOIN classes c ON sb.class_id = c.id ORDER BY sb.id ASC");
                 $sel_ex  = (int)($_GET['exam_id'] ?? 0);

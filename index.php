@@ -2245,8 +2245,7 @@ $stmt->close();
                         </div>
                         <?php endif; ?>
 
-                    <?php else:
-
+                                        <?php else:
                         $stu_id = (int)($_SESSION['linked_id'] ?? 0);
                         if ($stu_id <= 0) {
                             $u_row = $conn->query("SELECT id FROM students WHERE student_id = '" . $conn->real_escape_string($_SESSION['username'] ?? '') . "'")->fetch_assoc();
@@ -2317,8 +2316,7 @@ $stmt->close();
                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                                 <input type="hidden" name="exam_id" value="<?php echo $tid; ?>">
                                 <input type="hidden" name="submit_online_exam" value="1">
-                                <?php $num = 1; if ($qs) while($q = $qs->fetch_assoc()): ?>
-                                <?php $num = 1; if ($qs) while($q = $qs->fetch_assoc()): ?>
+                                <?php $num = 1; if ($qs): while($q = $qs->fetch_assoc()): ?>
                                     <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px; margin-bottom:14px;">
                                         <p style="font-weight:700; margin-bottom:10px;"><?php echo $num++; ?>. <?php echo htmlspecialchars($q['question_text']); ?> (<?php echo (int)$q['points']; ?> pts)</p>
                                         <label style="display:block; margin-bottom:6px; cursor:pointer;"><input type="radio" name="ans[<?php echo (int)$q['id']; ?>]" value="A"> A) <?php echo htmlspecialchars($q['option_a']); ?></label>
@@ -2326,7 +2324,7 @@ $stmt->close();
                                         <label style="display:block; margin-bottom:6px; cursor:pointer;"><input type="radio" name="ans[<?php echo (int)$q['id']; ?>]" value="C"> C) <?php echo htmlspecialchars($q['option_c']); ?></label>
                                         <label style="display:block; cursor:pointer;"><input type="radio" name="ans[<?php echo (int)$q['id']; ?>]" value="D"> D) <?php echo htmlspecialchars($q['option_d']); ?></label>
                                     </div>
-                                <?php endwhile; ?>
+                                <?php endwhile; endif; ?>
                                 <button type="submit" name="submit_online_exam" class="btn-primary-save"><i class="fa-solid fa-paper-plane"></i> Submit Exam</button>
                             </form>
                             <script>
@@ -2339,19 +2337,18 @@ $stmt->close();
                                     if (secs <= 0) { clearInterval(iv); document.getElementById('studentExamForm').submit(); }
                                 }, 1000);
                             </script>
-                                                      <?php else: ?>
+                        <?php else: ?>
                             <div class="alert alert-danger">Qormaanni kun Stream keessaniif hin hayyamamne ykn durumaan qoramtanittu.</div>
                         <?php endif; ?>
                     <?php else:
-
+                        $pub_res = $conn->query("SELECT oe.*, c.`$c_col` AS class_name, r.score, r.total_points FROM online_exams oe LEFT JOIN classes c ON oe.class_id = c.id LEFT JOIN online_exam_results r ON r.exam_id = oe.id AND r.student_id = $stu_id WHERE $stream_cond ORDER BY oe.id DESC");
+                    ?>
                             <div style="background:#eff6ff; border:1px solid #bfdbfe; padding:10px 14px; border-radius:8px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                                 <span style="font-size:13.5px; color:#1e3a8a;">
                                     <strong>Student ID:</strong> <?php echo htmlspecialchars($v_sid); ?> &nbsp;|&nbsp;
                                     <strong>Kutaa:</strong> <?php echo htmlspecialchars($v_sec); ?> &nbsp;|&nbsp;
                                     <strong>Stream:</strong> <?php echo htmlspecialchars($v_stream); ?>
                                 </span>
-                                <form action="?page=online_exam" method="POST" style="display:inline;">
-                                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                                     <button type="submit" name="reset_exam_verification" class="btn-reset" style="padding:4px 10px; font-size:12px;">Jijjiiri (Change)</button>
                                 </form>
                             </div>
@@ -2395,7 +2392,6 @@ $stmt->close();
                         <?php endif; ?>
                     <?php endif; ?>
                 </div>
-
 
             <!-- ==================== MARK MANAGE ==================== -->
             <?php elseif ($page == 'mark_manage'):

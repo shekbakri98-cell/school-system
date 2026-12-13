@@ -2339,11 +2339,13 @@ $stmt->close();
                                     if (secs <= 0) { clearInterval(iv); document.getElementById('studentExamForm').submit(); }
                                 }, 1000);
                             </script>
-                        <?php else: ?>
+                                                <?php else: ?>
                             <div class="alert alert-danger">Qormaanni kun Stream keessaniif hin hayyamamne ykn durumaan qoramtanittu.</div>
-                        <?php endif; else:
-                            $pub_res = $conn->query("SELECT oe.*, c.`$c_col` AS class_name, r.score, r.total_points FROM online_exams oe LEFT JOIN classes c ON oe.class_id = c.id LEFT JOIN online_exam_results r ON r.exam_id = oe.id AND r.student_id = $stu_id WHERE $stream_cond ORDER BY oe.id DESC");
-                        ?>
+                        <?php endif; ?>
+                    <?php else:
+                        $pub_res = $conn->query("SELECT oe.*, c.`$c_col` AS class_name, r.score, r.total_points FROM online_exams oe ...");
+                    ?>
+
                             <div style="background:#eff6ff; border:1px solid #bfdbfe; padding:10px 14px; border-radius:8px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                                 <span style="font-size:13.5px; color:#1e3a8a;">
                                     <strong>Student ID:</strong> <?php echo htmlspecialchars($v_sid); ?> &nbsp;|&nbsp;

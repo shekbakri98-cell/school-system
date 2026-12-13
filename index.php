@@ -506,6 +506,38 @@ $stmt->close();
         $stmt->close();
         $success_msg = "Teacher record deleted.";
     }
+    if (isset($_POST['update_teacher'])) {
+        require_role(['admin']);
+        $id     = (int)($_POST['edit_id'] ?? 0);
+        $tid    = trim($_POST['teacher_id'] ?? '');
+        $name   = trim($_POST['full_name'] ?? '');
+        $gender = $_POST['gender'] ?? 'Male';
+        $subj   = trim($_POST['subject'] ?? '');
+        $phone  = trim($_POST['phone'] ?? '');
+        $addr   = trim($_POST['address'] ?? '');
+
+        $has_id_nambarii = $conn->query("SHOW COLUMNS FROM teachers LIKE 'id_nambarii'");
+        if ($has_id_nambarii && $has_id_nambarii->num_rows > 0) {
+            $stmt = $conn->prepare("UPDATE teachers SET teacher_id = ?, id_nambarii = ?, full_name = ?, gender = ?, subject = ?, phone = ?, address = ? WHERE id = ?");
+            $stmt->bind_param("sssssssi", $tid, $tid, $name, $gender, $subj, $phone, $addr, $id);
+        } else {
+            $stmt = $conn->prepare("UPDATE teachers SET teacher_id = ?, full_name = ?, gender = ?, subject = ?, phone = ?, address = ? WHERE id = ?");
+            $stmt->bind_param("ssssssi", $tid, $name, $gender, $subj, $phone, $addr, $id);
+        }
+
+        try {
+            if ($stmt->execute()) {
+                $success_msg = "Teacher record updated successfully!";
+            }
+        } catch (mysqli_sql_exception $e) {
+            if ($e->getCode() === 1062) {
+                $msg = "Error: ID Nambarii kun durumaan galmaa'eera (" . htmlspecialchars($tid) . ").";
+            } else {
+                $msg = "Error: " . htmlspecialchars($e->getMessage());
+            }
+        }
+        $stmt->close();
+    }
 
     if (isset($_POST['save_attendance'])) {
         require_role(['admin', 'teacher']);
@@ -1305,18 +1337,126 @@ $stmt->close();
                     </form>
                 </div>
 
-            <!-- ==================== STUDENT LIST ==================== -->
+                       <!-- ==================== STUDENT LIST ==================== -->
             <?php elseif ($page == 'student_list'):
-                $stu_res = $conn->query("SELECT s.*, c.class_name FROM students s LEFT JOIN classes c ON s.class_id = c.id ORDER BY s.id DESC");
+                $edit_stu = null;
+                if ($current_role === 'admin' && isset($_GET['edit_id'])) {
+                    $eid = (int)$_GET['edit_id'];
+                    $estmt = $conn->prepare("SELECT * FROM students WHERE id = ?");
+                    $estmt->bind_param("i", $eid);
+                    $estmt->execute();
+                    $edit_stu = $estmt->get_result()->fetch_assoc();
+                    $estmt->close();
+                }
+
+                $filter_sec = trim($_GET['filter_sec'] ?? '');
+                $search_q   = trim($_GET['q'] ?? '');
+
+                $cls_res = $conn->query("SELECT id, `$c_col` AS class_name FROM classes ORDER BY id ASC");
+                $sec_res = $conn->query("SELECT DISTINCT maqaa_kutaa FROM sections WHERE maqaa_kutaa != '' ORDER BY maqaa_kutaa ASC");
+                $sec_filter_res = $conn->query("SELECT DISTINCT section_name FROM students WHERE section_name IS NOT NULL AND section_name != '' ORDER BY section_name ASC");
+
+                $sql = "SELECT s.*, c.`$c_col` AS class_name FROM students s LEFT JOIN classes c ON s.class_id = c.id WHERE 1=1";
+                $params = [];
+                $types  = "";
+                if ($filter_sec !== '') {
+                    $sql .= " AND s.section_name = ?";
+                    $params[] = $filter_sec;
+                    $types .= "s";
+                }
+                if ($search_q !== '') {
+                    $sql .= " AND (s.first_name LIKE ? OR s.last_name LIKE ? OR s.student_id LIKE ? OR s.fan_number LIKE ?)";
+                    $like = "%" . $search_q . "%";
+                    $params = array_merge($params, [$like, $like, $like, $like]);
+                    $types .= "ssss";
+                }
+                $sql .= " ORDER BY s.id DESC";
+
+                if (!empty($params)) {
+                    $sstmt = $conn->prepare($sql);
+                    $sstmt->bind_param($types, ...$params);
+                    $sstmt->execute();
+                    $stu_res = $sstmt->get_result();
+                } else {
+                    $stu_res = $conn->query($sql);
+                }
             ?>
                 <div class="card-banner">
                     <div class="card-banner-title"><i class="fa-solid fa-users"></i> Tarree Barattootaa (Students List)</div>
                 </div>
                 <div class="card-body">
                     <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
+                    <?php if(!empty($msg)): ?><div class="alert alert-danger"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
+
+                    <?php if ($current_role === 'admin' && $edit_stu): ?>
+                    <div style="background:#fffbeb; border:1px solid #f59e0b; border-radius:8px; padding:18px; margin-bottom:22px;">
+                        <h3 style="color:#92400e; margin-bottom:12px;">✏️ Barataa Gulaali (Edit Student: <?php echo htmlspecialchars($edit_stu['first_name'] . ' ' . $edit_stu['last_name']); ?>)</h3>
+                        <form action="?page=student_list" method="POST">
+                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                            <input type="hidden" name="edit_id" value="<?php echo (int)$edit_stu['id']; ?>">
+                            <div class="form-grid">
+                                <div class="form-group">
+                                    <label class="form-label">Class *</label>
+                                    <select name="class_id" class="form-select" required>
+                                        <option value="">Select Class</option>
+                                        <?php if ($cls_res) while($c = $cls_res->fetch_assoc()): ?>
+                                            <option value="<?php echo (int)$c['id']; ?>" <?php if(($edit_stu['class_id'] ?? 0) == $c['id']) echo 'selected'; ?>><?php echo htmlspecialchars($c['class_name']); ?></option>
+                                        <?php endwhile; ?>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Stream / Section</label>
+                                    <input type="text" name="stream" list="secEditList" class="form-control" value="<?php echo htmlspecialchars($edit_stu['section_name'] ?? ''); ?>" placeholder="fkn: A, B, C, D, E">
+                                    <datalist id="secEditList">
+                                        <?php if ($sec_res) while($sc = $sec_res->fetch_assoc()): ?>
+                                            <option value="<?php echo htmlspecialchars($sc['maqaa_kutaa']); ?>">
+                                        <?php endwhile; ?>
+                                    </datalist>
+                                </div>
+                                <div class="form-group"><label class="form-label">Student ID *</label><input type="text" name="student_id" class="form-control" value="<?php echo htmlspecialchars($edit_stu['student_id']); ?>" required></div>
+                                <div class="form-group"><label class="form-label">First Name *</label><input type="text" name="first_name" class="form-control" value="<?php echo htmlspecialchars($edit_stu['first_name']); ?>" required></div>
+                                <div class="form-group"><label class="form-label">Last Name *</label><input type="text" name="last_name" class="form-control" value="<?php echo htmlspecialchars($edit_stu['last_name']); ?>" required></div>
+                                <div class="form-group">
+                                    <label class="form-label">Gender</label>
+                                    <select name="gender" class="form-select">
+                                        <option value="Male" <?php if(($edit_stu['gender'] ?? '') === 'Male') echo 'selected'; ?>>Male (Dhiira)</option>
+                                        <option value="Female" <?php if(($edit_stu['gender'] ?? '') === 'Female') echo 'selected'; ?>>Female (Dubartii)</option>
+                                    </select>
+                                </div>
+                                <div class="form-group"><label class="form-label">FAN</label><input type="text" name="fan_number" class="form-control" maxlength="16" pattern="\d{16}" value="<?php echo htmlspecialchars($edit_stu['fan_number'] ?? ''); ?>"></div>
+                                <div class="form-group"><label class="form-label">Address</label><input type="text" name="address" class="form-control" value="<?php echo htmlspecialchars($edit_stu['address'] ?? ''); ?>"></div>
+                                <div class="form-group"><label class="form-label">Maqaa Wabii</label><input type="text" name="maqaa_wabii" class="form-control" value="<?php echo htmlspecialchars($edit_stu['maqaa_wabii'] ?? ''); ?>"></div>
+                                <div class="form-group"><label class="form-label">Bilbila Wabii</label><input type="text" name="bilbila_wabii" class="form-control" value="<?php echo htmlspecialchars($edit_stu['bilbila_wabii'] ?? ($edit_stu['phone'] ?? '')); ?>"></div>
+                            </div>
+                            <div class="form-actions" style="margin-top:14px; padding-top:14px;">
+                                <button type="submit" name="update_student" class="btn-primary-save"><i class="fa-solid fa-floppy-disk"></i> Update Student</button>
+                                <a href="?page=student_list" class="btn-reset">Cancel</a>
+                            </div>
+                        </form>
+                    </div>
+                    <?php endif; ?>
+
+                    <!-- Search & Section Filter Bar -->
+                    <form method="GET" action="index.php" style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:16px; align-items:center;">
+                        <input type="hidden" name="page" value="student_list">
+                        <input type="text" name="q" class="form-control" style="max-width:280px;" placeholder="Barbaadi: Maqaa, Student ID, FAN..." value="<?php echo htmlspecialchars($search_q); ?>">
+                        <select name="filter_sec" class="form-select" style="max-width:190px;">
+                            <option value="">-- Kutaa Hunda (All Sections) --</option>
+                            <?php if ($sec_filter_res) while($sf = $sec_filter_res->fetch_assoc()): ?>
+                                <option value="<?php echo htmlspecialchars($sf['section_name']); ?>" <?php if($filter_sec === $sf['section_name']) echo 'selected'; ?>>Kutaa <?php echo htmlspecialchars($sf['section_name']); ?></option>
+                            <?php endwhile; ?>
+                        </select>
+                        <button type="submit" class="btn-primary-save" style="padding:8px 16px;"><i class="fa-solid fa-magnifying-glass"></i> Filter</button>
+                        <?php if ($search_q !== '' || $filter_sec !== ''): ?>
+                            <a href="?page=student_list" class="btn-reset" style="padding:8px 14px;">Reset</a>
+                        <?php endif; ?>
+                    </form>
+
                     <div class="table-responsive">
                         <table class="data-table">
                             <thead><tr><th>DB ID</th><th>Student ID</th><th>FAN Number</th><th>Maqaa Barataa</th><th>Saala</th><th>Daree / Kutaa</th><th>Maqaa Wabii</th><th>Bilbila Wabii</th><?php if ($current_role === 'admin') echo '<th>Action</th>'; ?></tr></thead>
+                            <tbody>
+                                <?php if ($stu_res && $stu_res->num_rows > 0): while($st = $stu_res->fetch_assoc()): ?>
                             <tbody>
                                 <?php if ($stu_res && $stu_res->num_rows > 0): while($st = $stu_res->fetch_assoc()): ?>
                                     <tr>
@@ -1329,8 +1469,9 @@ $stmt->close();
                                         <td><?php echo htmlspecialchars($st['maqaa_wabii'] ?? '-'); ?></td>
                                         <td><?php echo htmlspecialchars($st['bilbila_wabii'] ?? ($st['phone'] ?? '-')); ?></td>
                                         <?php if ($current_role === 'admin'): ?>
-                                        <td>
-                                            <form action="?page=student_list" method="POST" style="display:inline;" onsubmit="return confirm('Delete student?');">
+                                        <td style="white-space:nowrap;">
+                                            <a href="?page=student_list&edit_id=<?php echo (int)$st['id']; ?>" style="background:#f59e0b; color:#fff; text-decoration:none; padding:5px 10px; border-radius:5px; font-weight:600; font-size:13px; margin-right:4px;">Edit</a>
+                                            <form action="?page=student_list" method="POST" style="display:inline;" onsubmit="return confirm('Barataa kana haquu barbaaddaa?');">
                                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                                                 <input type="hidden" name="delete_student_id" value="<?php echo (int)$st['id']; ?>">
                                                 <button type="submit" class="btn-logout" style="border:none; cursor:pointer; padding:5px 10px;">Delete</button>
@@ -1338,11 +1479,16 @@ $stmt->close();
                                         </td>
                                         <?php endif; ?>
                                     </tr>
-                                <?php endwhile; endif; ?>
+                                <?php endwhile; else: ?>
+                                    <tr>
+                                        <td colspan="9" style="text-align:center; padding:16px;">Barataan hin argamne.</td>
+                                    </tr>
+                                <?php endif; ?>
                             </tbody>
                         </table>
                     </div>
                 </div>
+
             <!-- ==================== TEACHER FORM ==================== -->
             <?php elseif ($page == 'teacher_form'): ?>
                 <div class="card-banner">
@@ -1371,43 +1517,106 @@ $stmt->close();
                     </form>
                 </div>
 
-            <!-- ==================== TEACHER LIST ==================== -->
-            <?php elseif ($page == 'teacher_list'):
-                $tch_res = $conn->query("SELECT * FROM teachers ORDER BY id DESC");
+                       <!-- ==================== TEACHER LIST ==================== -->
+            <?php elseif ($page === 'teacher_list'):
+                require_role(['admin']);
+                $edit_teacher = null;
+                if (isset($_GET['edit_id'])) {
+                    $eid = (int)$_GET['edit_id'];
+                    $estmt = $conn->prepare("SELECT * FROM teachers WHERE id = ?");
+                    $estmt->bind_param("i", $eid);
+                    $estmt->execute();
+                    $edit_teacher = $estmt->get_result()->fetch_assoc();
+                    $estmt->close();
+                }
+                $teachers = $conn->query("SELECT * FROM teachers ORDER BY id DESC");
             ?>
                 <div class="card-banner">
-                    <div class="card-banner-title"><i class="fa-solid fa-user-tie"></i> Tarree Barsiisotaa (Teachers List)</div>
+                    <div class="card-banner-title"><i class="fa-solid fa-chalkboard-user"></i> Tarree Barsiisotaa (Teachers List)</div>
                 </div>
                 <div class="card-body">
                     <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
+                    <?php if(!empty($msg)): ?><div class="alert alert-danger"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
+
+                    <?php if ($edit_teacher): ?>
+                    <div style="background:#fffbeb; border:1px solid #f59e0b; border-radius:8px; padding:18px; margin-bottom:22px;">
+                        <h3 style="color:#92400e; margin-bottom:12px;">✏️ Barsiisaa Gulaali (Edit Teacher: <?php echo htmlspecialchars($edit_teacher['full_name']); ?>)</h3>
+                        <form method="POST" action="?page=teacher_list">
+                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                            <input type="hidden" name="edit_id" value="<?php echo (int)$edit_teacher['id']; ?>">
+                            <div class="form-grid">
+                                <div class="form-group">
+                                    <label class="form-label">ID Nambarii *</label>
+                                    <input type="text" name="teacher_id" class="form-control" required value="<?php echo htmlspecialchars($edit_teacher['teacher_id'] ?: ($edit_teacher['id_nambarii'] ?? '')); ?>">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Maqaa Barsiisaa (Full Name) *</label>
+                                    <input type="text" name="full_name" class="form-control" required value="<?php echo htmlspecialchars($edit_teacher['full_name']); ?>">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Saala (Gender)</label>
+                                    <select name="gender" class="form-select">
+                                        <option value="Male" <?php echo ($edit_teacher['gender'] === 'Male') ? 'selected' : ''; ?>>Male</option>
+                                        <option value="Female" <?php echo ($edit_teacher['gender'] === 'Female') ? 'selected' : ''; ?>>Female</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Gosa Barnootaa (Subject)</label>
+                                    <input type="text" name="subject" class="form-control" value="<?php echo htmlspecialchars($edit_teacher['subject'] ?? ''); ?>">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Bilbila (Phone)</label>
+                                    <input type="text" name="phone" class="form-control" value="<?php echo htmlspecialchars($edit_teacher['phone'] ?? ''); ?>">
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Teessoo (Address)</label>
+                                    <input type="text" name="address" class="form-control" value="<?php echo htmlspecialchars($edit_teacher['address'] ?? ''); ?>">
+                                </div>
+                            </div>
+                            <div class="form-actions" style="margin-top:14px; padding-top:14px;">
+                                <button type="submit" name="update_teacher" class="btn-primary-save"><i class="fa-solid fa-floppy-disk"></i> Update (Olkaa'i)</button>
+                                <a href="?page=teacher_list" class="btn-reset">Cancel (Haqi)</a>
+                            </div>
+                        </form>
+                    </div>
+                    <?php endif; ?>
+
                     <div class="table-responsive">
                         <table class="data-table">
-                            <thead><tr><th>ID Nambarii</th><th>Maqaa Barsiisaa</th><th>Saala</th><th>Gosa Barnootaa</th><th>Bilbila</th><th>Teessoo</th><?php if ($current_role === 'admin') echo '<th>Action</th>'; ?></tr></thead>
+                            <thead>
+                                <tr>
+                                    <th>ID Nambarii</th>
+                                    <th>Maqaa Barsiisaa</th>
+                                    <th>Saala</th>
+                                    <th>Gosa Barnootaa</th>
+                                    <th>Bilbila</th>
+                                    <th>Teessoo</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
                             <tbody>
-                                <?php if ($tch_res && $tch_res->num_rows > 0): while($t = $tch_res->fetch_assoc()): ?>
-                                    <tr>
-                                        <td><strong><?php echo htmlspecialchars($t['teacher_id']); ?></strong></td>
-                                        <td><?php echo htmlspecialchars($t['full_name']); ?></td>
-                                        <td><?php echo htmlspecialchars($t['gender']); ?></td>
-                                        <td><?php echo htmlspecialchars($t['subject']); ?></td>
-                                        <td><?php echo htmlspecialchars($t['phone'] ?? '-'); ?></td>
-                                        <td><?php echo htmlspecialchars($t['address'] ?? '-'); ?></td>
-                                        <?php if ($current_role === 'admin'): ?>
-                                        <td>
-                                            <form action="?page=teacher_list" method="POST" style="display:inline;" onsubmit="return confirm('Delete teacher?');">
-                                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                                <input type="hidden" name="delete_teacher_id" value="<?php echo (int)$t['id']; ?>">
-                                                <button type="submit" class="btn-logout" style="border:none; cursor:pointer; padding:5px 10px;">Delete</button>
-                                            </form>
-                                        </td>
-                                        <?php endif; ?>
-                                    </tr>
+                                <?php if ($teachers && $teachers->num_rows > 0): while ($t = $teachers->fetch_assoc()): ?>
+                                <tr>
+                                    <td><strong><?php echo htmlspecialchars($t['teacher_id'] ?: ($t['id_nambarii'] ?? '-')); ?></strong></td>
+                                    <td><?php echo htmlspecialchars($t['full_name']); ?></td>
+                                    <td><?php echo htmlspecialchars($t['gender']); ?></td>
+                                    <td><?php echo htmlspecialchars($t['subject']); ?></td>
+                                    <td><?php echo htmlspecialchars($t['phone']); ?></td>
+                                    <td><?php echo htmlspecialchars($t['address']); ?></td>
+                                    <td style="white-space: nowrap;">
+                                        <a href="?page=teacher_list&edit_id=<?php echo (int)$t['id']; ?>" style="background:#f59e0b; color:#fff; text-decoration:none; padding:5px 10px; border-radius:5px; font-weight:600; font-size:13px; margin-right:4px;">Edit</a>
+                                        <form method="POST" action="?page=teacher_list" style="display:inline;" onsubmit="return confirm('Barsiisaa kana haquu barbaaddaa?');">
+                                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                                            <input type="hidden" name="delete_teacher_id" value="<?php echo (int)$t['id']; ?>">
+                                            <button type="submit" class="btn-logout" style="border:none; cursor:pointer; padding:5px 10px;">Delete</button>
+                                        </form>
+                                    </td>
+                                </tr>
                                 <?php endwhile; endif; ?>
                             </tbody>
                         </table>
                     </div>
                 </div>
-
                                         <!-- ==================== ATTENDANCE ==================== -->
             <?php elseif ($page == 'attendance'):
                 $sel_date = $_GET['att_date'] ?? date('Y-m-d');

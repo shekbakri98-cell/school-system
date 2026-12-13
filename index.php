@@ -462,7 +462,7 @@ $stmt->close();
         $success_msg = "Student record deleted.";
     }
 
-    if (isset($_POST['save_teacher'])) {
+        if (isset($_POST['save_teacher'])) {
         require_role(['admin']);
         $tid    = trim($_POST['teacher_id'] ?? '');
         $name   = trim($_POST['full_name'] ?? '');
@@ -470,16 +470,40 @@ $stmt->close();
         $subj   = trim($_POST['subject'] ?? '');
         $phone  = trim($_POST['phone'] ?? '');
         $addr   = trim($_POST['address'] ?? '');
-        $stmt   = $conn->prepare("INSERT INTO teachers (teacher_id, full_name, gender, subject, phone, address) VALUES (?, ?, ?, ?, ?, ?)");
-        $stmt->bind_param("ssssss", $tid, $name, $gender, $subj, $phone, $addr);
-        if ($stmt->execute()) $success_msg = "Teacher saved successfully!";
-        else $msg = "Error: " . htmlspecialchars($stmt->error);
+
+        if ($tid === '') {
+            $tid = 'TCH-' . random_int(1000, 9999);
+        }
+
+        $has_id_nambarii = $conn->query("SHOW COLUMNS FROM teachers LIKE 'id_nambarii'");
+        if ($has_id_nambarii && $has_id_nambarii->num_rows > 0) {
+            $stmt = $conn->prepare("INSERT INTO teachers (teacher_id, id_nambarii, full_name, gender, subject, phone, address) VALUES (?, ?, ?, ?, ?, ?, ?)");
+            $stmt->bind_param("sssssss", $tid, $tid, $name, $gender, $subj, $phone, $addr);
+        } else {
+            $stmt = $conn->prepare("INSERT INTO teachers (teacher_id, full_name, gender, subject, phone, address) VALUES (?, ?, ?, ?, ?, ?)");
+            $stmt->bind_param("ssssss", $tid, $name, $gender, $subj, $phone, $addr);
+        }
+
+        try {
+            if ($stmt->execute()) {
+                $success_msg = "Teacher saved successfully!";
+            }
+        } catch (mysqli_sql_exception $e) {
+            if ($e->getCode() === 1062) {
+                $msg = "Error: ID Nambarii kun durumaan galmaa'eera (" . htmlspecialchars($tid) . ").";
+            } else {
+                $msg = "Error: " . htmlspecialchars($e->getMessage());
+            }
+        }
         $stmt->close();
     }
     if (isset($_POST['delete_teacher_id'])) {
         require_role(['admin']);
         $id = (int)$_POST['delete_teacher_id'];
-        $conn->query("DELETE FROM teachers WHERE id = $id");
+        $stmt = $conn->prepare("DELETE FROM teachers WHERE id = ?");
+        $stmt->bind_param("i", $id);
+        $stmt->execute();
+        $stmt->close();
         $success_msg = "Teacher record deleted.";
     }
 

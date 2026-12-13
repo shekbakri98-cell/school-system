@@ -911,7 +911,7 @@ $stmt->close();
         }
     }
 
-       if (isset($_POST['toggle_online_exam_status'])) {
+    if (isset($_POST['toggle_online_exam_status'])) {
         require_role(['admin', 'teacher']);
         $eid = (int)$_POST['exam_id'];
         $new_st = ($_POST['new_status'] === 'Published') ? 'Published' : 'Draft';
@@ -920,36 +920,6 @@ $stmt->close();
         $stmt->execute();
         $stmt->close();
         $success_msg = "Exam status updated to $new_st.";
-    }
-
-    if (isset($_POST['verify_student_exam'])) {
-        require_role(['student']);
-        $stu_id = (int)($_SESSION['user_id'] ?? 0);
-        $in_sid = trim($_POST['student_id_input'] ?? '');
-        $in_sec = trim($_POST['section_input'] ?? '');
-        $in_str = trim($_POST['stream_input'] ?? '');
-
-        $stmt = $conn->prepare("SELECT student_id, class_id, section_name FROM students WHERE id = ? LIMIT 1");
-        $stmt->bind_param("i", $stu_id);
-        $stmt->execute();
-        $stu_row = $stmt->get_result()->fetch_assoc();
-        $stmt->close();
-
-        if (!$stu_row || strcasecmp(trim($stu_row['student_id']), $in_sid) !== 0) {
-            $msg = "Dogoggora: Student ID galchitan sirrii miti! Maaloo Student ID keessan sirriitti galchaa.";
-        } elseif ($in_sec === '' || $in_str === '') {
-            $msg = "Dogoggora: Maaloo Kutaa (Section) fi Stream keessan guutaa.";
-        } else {
-            $_SESSION['exam_verified']       = true;
-            $_SESSION['verified_student_id'] = $stu_row['student_id'];
-            $_SESSION['verified_section']    = $in_sec;
-            $_SESSION['verified_stream']     = $in_str;
-            $success_msg = "Mirkanaa'eera! Amma qormaata Stream keessanii (" . htmlspecialchars($in_str) . ") eegaluu dandeessu.";
-        }
-    }
-
-    if (isset($_POST['reset_exam_verification'])) {
-        unset($_SESSION['exam_verified'], $_SESSION['verified_student_id'], $_SESSION['verified_section'], $_SESSION['verified_stream']);
     }
 
     if (isset($_POST['delete_online_exam_id'])) {
@@ -2191,84 +2161,33 @@ $stmt->close();
                             </table>
                         </div>
 
-                                        <?php else:
+                    <?php else:
                         $stu_id = (int)($_SESSION['linked_id'] ?? 0);
                         if ($stu_id <= 0) {
-                            $u_row = $conn->query("SELECT id FROM students WHERE student_id = '" . $conn->real_escape_string($_SESSION['username'] ?? '') . "'")->fetch_assoc();
+                            $u_row = $conn->query("SELECT id FROM students WHERE student_id = '" . $conn->real_escape_string($_SESSION['username']) . "'")->fetch_assoc();
                             $stu_id = (int)($u_row['id'] ?? $_SESSION['user_id']);
                         }
-                        $stu_info     = $conn->query("SELECT student_id, class_id, section_name FROM students WHERE id = $stu_id")->fetch_assoc();
-                        $stu_class_id = (int)($stu_info['class_id'] ?? 0);
-                        $is_verified  = !empty($_SESSION['exam_verified']);
-                        $v_sid        = $_SESSION['verified_student_id'] ?? '';
-                        $v_sec        = $_SESSION['verified_section'] ?? '';
-                        $v_stream     = $_SESSION['verified_stream'] ?? '';
-
-                        if (!$is_verified):
-                    ?>
-                        <div style="max-width:520px; margin:15px auto; background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:22px;">
-                            <h3 style="color:#0f2942; margin-bottom:6px;"><i class="fa-solid fa-id-card"></i> Mirkaneessa Barataa (Exam Verification)</h3>
-                            <p style="color:#475569; font-size:13.5px; margin-bottom:16px;">Qormaata osoo hin eegalin dura <strong>Student ID</strong>, <strong>Kutaa (Section)</strong>, fi <strong>Stream</strong> keessan sirriitti galchaa.</p>
-                            <form action="?page=online_exam" method="POST">
-                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                <div class="form-group" style="margin-bottom:12px;">
-                                    <label class="form-label">Student ID *</label>
-                                    <input type="text" name="student_id_input" class="form-control" placeholder="fkn: STU-1201" required>
-                                </div>
-                                <div class="form-group" style="margin-bottom:12px;">
-                                    <label class="form-label">Kutaa (Section) *</label>
-                                    <input type="text" name="section_input" class="form-control" placeholder="fkn: A, B, C, D, E" value="<?php echo htmlspecialchars($stu_info['section_name'] ?? ''); ?>" required>
-                                </div>
-                                <div class="form-group" style="margin-bottom:16px;">
-                                    <label class="form-label">Stream (Damee Barnootaa) *</label>
-                                    <select name="stream_input" class="form-select" required>
-                                        <option value="">-- Stream Filadhu --</option>
-                                        <option value="Natural">Natural Science</option>
-                                        <option value="Social">Social Science</option>
-                                        <option value="General">General (Grade 9 - 10)</option>
-                                    </select>
-                                </div>
-                                <button type="submit" name="verify_student_exam" class="btn-primary-save" style="width:100%; justify-content:center;">
-                                    <i class="fa-solid fa-check-circle"></i> Mirkaneessi & Qormaata Bani
-                                </button>
-                            </form>
-                        </div>
-                    <?php else:
-                        $stream_cond = "oe.status = 'Published'";
-                        if ($stu_class_id > 0) {
-                            $stream_cond .= " AND oe.class_id = $stu_class_id";
-                        }
-                        if ($v_stream !== '' && strcasecmp($v_stream, 'General') !== 0) {
-                            $esc_str = $conn->real_escape_string($v_stream);
-                            $esc_sec = $conn->real_escape_string($v_sec);
-                            $stream_cond .= " AND (oe.section_name IS NULL OR oe.section_name = '' OR LOWER(TRIM(oe.section_name)) LIKE LOWER('%$esc_str%') OR LOWER(TRIM(oe.section_name)) = LOWER('$esc_sec'))";
-                        }
-
                         if (isset($_GET['take_exam'])):
                             $tid = (int)$_GET['take_exam'];
                             $chk = $conn->query("SELECT id FROM online_exam_results WHERE exam_id = $tid AND student_id = $stu_id");
-                            $ex_info = $conn->query("SELECT oe.* FROM online_exams oe WHERE oe.id = $tid AND $stream_cond")->fetch_assoc();
+                            $ex_info = $conn->query("SELECT * FROM online_exams WHERE id = $tid AND status = 'Published'")->fetch_assoc();
                             if ($ex_info && (!$chk || $chk->num_rows === 0)):
                                 $qs = $conn->query("SELECT * FROM online_questions WHERE exam_id = $tid ORDER BY id ASC");
                     ?>
-                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; background:#fef2f2; border:1px solid #fecaca; padding:12px 16px; border-radius:8px; margin-bottom:18px;">
-                                <div>
-                                    <strong><?php echo htmlspecialchars($ex_info['title']); ?> (<?php echo htmlspecialchars($ex_info['subject_name']); ?>)</strong>
-                                    <div style="font-size:12.5px; color:#475569;">ID: <?php echo htmlspecialchars($v_sid); ?> | Kutaa: <?php echo htmlspecialchars($v_sec); ?> | Stream: <?php echo htmlspecialchars($v_stream); ?></div>
-                                </div>
+                            <div style="display:flex; justify-content:space-between; align-items:center; background:#fef2f2; border:1px solid #fecaca; padding:12px 16px; border-radius:8px; margin-bottom:18px;">
+                                <strong><?php echo htmlspecialchars($ex_info['title']); ?> (<?php echo htmlspecialchars($ex_info['subject_name']); ?>)</strong>
                                 <span style="color:#dc2626; font-weight:700; font-size:16px;">Time Left: <span id="examTimer"><?php echo (int)$ex_info['duration_mins']; ?>:00</span></span>
                             </div>
                             <form id="studentExamForm" action="?page=online_exam" method="POST">
                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                                 <input type="hidden" name="exam_id" value="<?php echo $tid; ?>">
-                                <input type="hidden" name="submit_online_exam" value="1">
                                 <?php $num = 1; if ($qs) while($q = $qs->fetch_assoc()): ?>
                                     <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px; margin-bottom:14px;">
                                         <p style="font-weight:700; margin-bottom:10px;"><?php echo $num++; ?>. <?php echo htmlspecialchars($q['question_text']); ?> (<?php echo (int)$q['points']; ?> pts)</p>
-                                        <label style="display:block; margin-bottom:6px; cursor:pointer;"><input type="radio" name="ans[<?php echo (int)$q['id']; ?>]" value="A"> A) <?php echo htmlspecialchars($q['option_a']); ?></label>
-                                        <label style="display:block; margin-bottom:6px; cursor:pointer;"><input type="radio" name="ans[<?php echo (int)$q['id']; ?>]" value="B"> B) <?php echo htmlspecialchars($q['option_b']); ?></label>
-                                        <label style="display:block; margin-bottom:6px; cursor:pointer;"><input type="radio" name="ans[<?php echo (int)$q['id']; ?>]" value="C"> C) <?php echo htmlspecialchars($q['option_c']); ?></label>
-                                        <label style="display:block; cursor:pointer;"><input type="radio" name="ans[<?php echo (int)$q['id']; ?>]" value="D"> D) <?php echo htmlspecialchars($q['option_d']); ?></label>
+                                        <label style="display:block; margin-bottom:6px;"><input type="radio" name="ans[<?php echo (int)$q['id']; ?>]" value="A"> A) <?php echo htmlspecialchars($q['option_a']); ?></label>
+                                        <label style="display:block; margin-bottom:6px;"><input type="radio" name="ans[<?php echo (int)$q['id']; ?>]" value="B"> B) <?php echo htmlspecialchars($q['option_b']); ?></label>
+                                        <label style="display:block; margin-bottom:6px;"><input type="radio" name="ans[<?php echo (int)$q['id']; ?>]" value="C"> C) <?php echo htmlspecialchars($q['option_c']); ?></label>
+                                        <label style="display:block;"><input type="radio" name="ans[<?php echo (int)$q['id']; ?>]" value="D"> D) <?php echo htmlspecialchars($q['option_d']); ?></label>
                                     </div>
                                 <?php endwhile; ?>
                                 <button type="submit" name="submit_online_exam" class="btn-primary-save"><i class="fa-solid fa-paper-plane"></i> Submit Exam</button>
@@ -2284,41 +2203,19 @@ $stmt->close();
                                 }, 1000);
                             </script>
                         <?php else: ?>
-                            <div class="alert alert-danger">Qormaanni kun Stream keessaniif hin hayyamamne ykn durumaan qoramtanittu.</div>
+                            <div class="alert alert-danger">Exam not available or already submitted.</div>
                         <?php endif; else:
-                            $pub_res = $conn->query("SELECT oe.*, c.`$c_col` AS class_name, r.score, r.total_points FROM online_exams oe LEFT JOIN classes c ON oe.class_id = c.id LEFT JOIN online_exam_results r ON r.exam_id = oe.id AND r.student_id = $stu_id WHERE $stream_cond ORDER BY oe.id DESC");
+                            $pub_res = $conn->query("SELECT oe.*, c.class_name, r.score, r.total_points FROM online_exams oe LEFT JOIN classes c ON oe.class_id = c.id LEFT JOIN online_exam_results r ON r.exam_id = oe.id AND r.student_id = $stu_id WHERE oe.status = 'Published' ORDER BY oe.id DESC");
                         ?>
-                            <div style="background:#eff6ff; border:1px solid #bfdbfe; padding:10px 14px; border-radius:8px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                                <span style="font-size:13.5px; color:#1e3a8a;">
-                                    <strong>Student ID:</strong> <?php echo htmlspecialchars($v_sid); ?> &nbsp;|&nbsp;
-                                    <strong>Kutaa:</strong> <?php echo htmlspecialchars($v_sec); ?> &nbsp;|&nbsp;
-                                    <strong>Stream:</strong> <?php echo htmlspecialchars($v_stream); ?>
-                                </span>
-                                <form action="?page=online_exam" method="POST" style="display:inline;">
-                                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                    <button type="submit" name="reset_exam_verification" class="btn-reset" style="padding:4px 10px; font-size:12px;">Jijjiiri (Change)</button>
-                                </form>
-                            </div>
-
                             <div class="table-responsive">
                                 <table class="data-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Exam Title</th>
-                                            <th>Subject</th>
-                                            <th>Class</th>
-                                            <th>Stream</th>
-                                            <th>Duration</th>
-                                            <th>Action / Score</th>
-                                        </tr>
-                                    </thead>
+                                    <thead><tr><th>Exam Title</th><th>Subject</th><th>Class</th><th>Duration</th><th>Action / Score</th></tr></thead>
                                     <tbody>
                                         <?php if ($pub_res && $pub_res->num_rows > 0): while($pe = $pub_res->fetch_assoc()): ?>
                                             <tr>
-                                                <td><strong><?php echo htmlspecialchars($pe['title']); ?></strong></td>
+                                                                                                <td><strong><?php echo htmlspecialchars($pe['title']); ?></strong></td>
                                                 <td><?php echo htmlspecialchars($pe['subject_name']); ?></td>
                                                 <td><?php echo htmlspecialchars($pe['class_name'] ?? ''); ?></td>
-                                                <td><?php echo htmlspecialchars(!empty($pe['section_name']) ? $pe['section_name'] : 'All'); ?></td>
                                                 <td><?php echo (int)$pe['duration_mins']; ?> min</td>
                                                 <td>
                                                     <?php if ($pe['score'] !== null): ?>
@@ -2329,9 +2226,7 @@ $stmt->close();
                                                 </td>
                                             </tr>
                                         <?php endwhile; else: ?>
-                                            <tr>
-                                                <td colspan="6" style="text-align:center;">Qormaanni Stream keessaniif gadhiifame amma hin jiru.</td>
-                                            </tr>
+                                            <tr><td colspan="5" style="text-align:center;">No published exams available right now.</td></tr>
                                         <?php endif; ?>
                                     </tbody>
                                 </table>

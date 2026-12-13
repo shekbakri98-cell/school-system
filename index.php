@@ -174,10 +174,6 @@ if (isset($_GET['logout'])) {
     exit();
 }
 if (isset($_GET['download_sample_docx'])) {
-    if (!class_exists('ZipArchive')) {
-        die("ZipArchive extension is required to generate .docx files.");
-    }
-
     $lines = [
         "1. What is the capital city of Ethiopia?",
         "A) Adama",
@@ -230,22 +226,49 @@ if (isset($_GET['download_sample_docx'])) {
         . '<Relationship Id="rId1" Type="http://openxmlformats.org" Target="word/document.xml"/>'
         . '</Relationships>';
 
-    $tmp_file = tempnam(sys_get_temp_dir(), 'docx_');
-    $zip = new ZipArchive();
-    if ($zip->open($tmp_file, ZipArchive::OVERWRITE) === true) {
-        $zip->addFromString('[Content_Types].xml', $content_types);
-        $zip->addFromString('_rels/.rels', $rels_xml);
-        $zip->addFromString('word/document.xml', $document_xml);
-        $zip->close();
+    // Pure-PHP ZIP builder (works without ZipArchive extension)
+    $files = [
+        '[Content_Types].xml' => $content_types,
+        '_rels/.rels'         => $rels_xml,
+        'word/document.xml'   => $document_xml,
+    ];
 
-        header('Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-        header('Content-Disposition: attachment; filename="sample_exam_questions.docx"');
-        header('Content-Length: ' . filesize($tmp_file));
-        readfile($tmp_file);
-        unlink($tmp_file);
-        exit;
+    $data_seg = '';
+    $cd_seg   = '';
+    $offset   = 0;
+    $count    = 0;
+
+    foreach ($files as $name => $content) {
+        $crc  = crc32($content);
+        $comp = gzdeflate($content);
+        $ulen = strlen($content);
+        $clen = strlen($comp);
+        $nlen = strlen($name);
+
+        $local = "\x50\x4b\x03\x04\x14\x00\x00\x00\x08\x00\x00\x00\x00\x00"
+               . pack('VVVvv', $crc, $clen, $ulen, $nlen, 0) . $name . $comp;
+
+        $cd = "\x50\x4b\x01\x02\x00\x00\x14\x00\x00\x00\x08\x00\x00\x00\x00\x00"
+            . pack('VVVvvvvvVV', $crc, $clen, $ulen, $nlen, 0, 0, 0, 0, 32, $offset) . $name;
+
+        $data_seg .= $local;
+        $cd_seg   .= $cd;
+        $offset   += strlen($local);
+        $count++;
     }
+
+    $eocd = "\x50\x4b\x05\x06\x00\x00\x00\x00"
+          . pack('vvVVv', $count, $count, strlen($cd_seg), $offset, 0);
+
+    $docx_binary = $data_seg . $cd_seg . $eocd;
+
+    header('Content-Type: application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    header('Content-Disposition: attachment; filename="sample_exam_questions.docx"');
+    header('Content-Length: ' . strlen($docx_binary));
+    echo $docx_binary;
+    exit();
 }
+
 
 $auth_error = "";
 if (isset($_GET['session_expired'])) {
@@ -798,58 +821,93 @@ $stmt->close();
         }
     }
 
-      if (isset($_POST['import_online_csv']) && isset($_FILES['csv_file'])) {
+         if (isset($_POST['import_docx_questions'])) {
         require_role(['admin', 'teacher']);
         $exam_id = (int)($_POST['exam_id'] ?? 0);
 
-        if ($exam_id > 0 && $_FILES['csv_file']['error'] === UPLOAD_ERR_OK) {
-            $handle = fopen($_FILES['csv_file']['tmp_name'], 'r');
-            if ($handle !== false) {
-                $inserted = 0;
-                $skipped  = 0;
-                $row_num  = 0;
+        if ($exam_id > 0 && isset($_FILES['docx_file']) && $_FILES['docx_file']['error'] === UPLOAD_ERR_OK) {
+            $tmp = $_FILES['docx_file']['tmp_name'];
+            $ext = strtolower(pathinfo($_FILES['docx_file']['name'], PATHINFO_EXTENSION));
 
-                $chk_stmt = $conn->prepare("SELECT id FROM online_questions WHERE exam_id = ? AND LOWER(TRIM(question_text)) = LOWER(TRIM(?)) LIMIT 1");
-                $ins_stmt = $conn->prepare("INSERT INTO online_questions (exam_id, question_text, option_a, option_b, option_c, option_d, correct_option, points) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-
-                while (($row = fgetcsv($handle)) !== false) {
-                    $row_num++;
-                    if (count($row) < 6) continue;
-
-                    $q_text = trim($row[0]);
-                    if ($row_num === 1 && stripos($q_text, 'question') !== false) continue;
-
-                    $opt_a = trim($row[1]);
-                    $opt_b = trim($row[2]);
-                    $opt_c = trim($row[3]);
-                    $opt_d = trim($row[4]);
-                    $ans   = strtoupper(trim($row[5]));
-                    $pts   = isset($row[6]) && (int)$row[6] > 0 ? (int)$row[6] : 1;
-
-                    if (!in_array($ans, ['A', 'B', 'C', 'D'], true)) $ans = 'A';
-                    if ($q_text === '' || $opt_a === '' || $opt_b === '') continue;
-
-                    $chk_stmt->bind_param("is", $exam_id, $q_text);
-                    $chk_stmt->execute();
-                    $chk_stmt->store_result();
-
-                    if ($chk_stmt->num_rows > 0) {
-                        $skipped++;
-                    } else {
-                        $ins_stmt->bind_param("issssssi", $exam_id, $q_text, $opt_a, $opt_b, $opt_c, $opt_d, $ans, $pts);
-                        if ($ins_stmt->execute()) $inserted++;
+            if ($ext !== 'docx') {
+                $msg = "Error: Please upload a valid .docx Word file.";
+            } else {
+                $xml = '';
+                if (class_exists('ZipArchive')) {
+                    $zip = new ZipArchive();
+                    if ($zip->open($tmp) === true) {
+                        $xml = $zip->getFromName('word/document.xml') ?: '';
+                        $zip->close();
+                    }
+                } else {
+                    // Pure-PHP ZIP reader to extract word/document.xml
+                    $bin = file_get_contents($tmp);
+                    $pos = 0;
+                    $len = strlen($bin);
+                    while ($pos + 30 <= $len) {
+                        if (substr($bin, $pos, 4) !== "\x50\x4b\x03\x04") break;
+                        $hdr = unpack('vver/vflag/vmethod/vmtime/vmdate/Vcrc/Vclen/Vulen/vnlen/velen', substr($bin, $pos + 4, 26));
+                        $fname = substr($bin, $pos + 30, $hdr['nlen']);
+                        $dstart = $pos + 30 + $hdr['nlen'] + $hdr['elen'];
+                        if ($fname === 'word/document.xml') {
+                            $raw = substr($bin, $dstart, $hdr['clen']);
+                            $xml = ($hdr['method'] === 8) ? @gzinflate($raw) : $raw;
+                            break;
+                        }
+                        $pos = $dstart + $hdr['clen'];
                     }
                 }
 
-                fclose($handle);
-                $chk_stmt->close();
-                $ins_stmt->close();
-                $success_msg = "CSV import finished: $inserted added, $skipped duplicate(s) skipped.";
-            } else {
-                $msg = "Error: Could not open CSV file.";
+                if ($xml !== '' && $xml !== false) {
+                    $xml   = preg_replace('/<\/w:p>/', "\n", $xml);
+                    $text  = html_entity_decode(strip_tags($xml), ENT_QUOTES | ENT_XML1, 'UTF-8');
+                    $lines = array_values(array_filter(array_map('trim', explode("\n", $text))));
+
+                    $inserted = 0;
+                    $skipped  = 0;
+                    $chk_stmt = $conn->prepare("SELECT id FROM online_questions WHERE exam_id = ? AND LOWER(TRIM(question_text)) = LOWER(TRIM(?)) LIMIT 1");
+                    $ins_stmt = $conn->prepare("INSERT INTO online_questions (exam_id, question_text, option_a, option_b, option_c, option_d, correct_option, points) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+
+                    $q = ['q' => '', 'A' => '', 'B' => '', 'C' => '', 'D' => '', 'ans' => 'A', 'pts' => 1];
+
+                    $save_q = function($item) use ($chk_stmt, $ins_stmt, $exam_id, &$inserted, &$skipped) {
+                        if ($item['q'] !== '' && $item['A'] !== '' && $item['B'] !== '') {
+                            $chk_stmt->bind_param("is", $exam_id, $item['q']);
+                            $chk_stmt->execute();
+                            $chk_stmt->store_result();
+
+                            if ($chk_stmt->num_rows > 0) {
+                                $skipped++;
+                            } else {
+                                $ins_stmt->bind_param("issssssi", $exam_id, $item['q'], $item['A'], $item['B'], $item['C'], $item['D'], $item['ans'], $item['pts']);
+                                if ($ins_stmt->execute()) $inserted++;
+                            }
+                        }
+                    };
+
+                    foreach ($lines as $line) {
+                        if (preg_match('/^\d+[\.\)]\s*(.+)$/', $line, $m)) {
+                            $save_q($q);
+                            $q = ['q' => trim($m[1]), 'A' => '', 'B' => '', 'C' => '', 'D' => '', 'ans' => 'A', 'pts' => 1];
+                        } elseif (preg_match('/^([A-Da-d])[\.\)]\s*(.+)$/', $line, $m)) {
+                            $q[strtoupper($m[1])] = trim($m[2]);
+                        } elseif (preg_match('/^(?:Answer|Ans)\s*[:\-]\s*([A-Da-d])/i', $line, $m)) {
+                            $q['ans'] = strtoupper($m[1]);
+                        } elseif (preg_match('/^(?:Points|Pts|Mark)\s*[:\-]\s*(\d+)/i', $line, $m)) {
+                            $q['pts'] = max(1, (int)$m[1]);
+                        } elseif ($q['q'] !== '' && $q['A'] === '') {
+                            $q['q'] .= ' ' . $line;
+                        }
+                    }
+                    $save_q($q);
+                    $chk_stmt->close();
+                    $ins_stmt->close();
+
+                    $success_msg = "Word (.docx) import finished: $inserted added, $skipped duplicate(s) skipped.";
+                } else {
+                    $msg = "Error: Could not read text from the .docx file.";
+                }
             }
-        } else {
-            $msg = "Error: Please select a valid CSV file.";
         }
     }
 

@@ -2007,7 +2007,7 @@ $stmt->close();
                         </table>
                     </div>
                 </div>
-            <!-- ==================== ONLINE EXAM ==================== -->
+          <!-- ==================== ONLINE EXAM ==================== -->
             <?php elseif ($page == 'online_exam'): ?>
                 <div class="card-banner">
                     <div class="card-banner-title"><i class="fa-solid fa-laptop-code"></i> Online Exam Portal</div>
@@ -2017,17 +2017,8 @@ $stmt->close();
                     <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
                     <?php if(!empty($msg)): ?><div class="alert alert-danger"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
 
-                           <?php if (strtolower($current_role) === 'admin'): ?>
-    <form method="post" style="display:inline;">
-        <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_token'] ?? '' ?>">
-        <input type="hidden" name="toggle_online_exam_status" value="1">
-        <input type="hidden" name="exam_id" value="<?= $row['id'] ?>">
-        <input type="hidden" name="new_status" value="<?= ($row['status'] === 'Published') ? 'Draft' : 'Published' ?>">
-        <button type="submit" class="btn ...">
-            <?= ($row['status'] === 'Published') ? 'Unpublish' : 'Publish' ?>
-        </button>
-    </form>
-<?php endif; ?>
+                    <?php if (in_array(strtolower($current_role), ['admin', 'teacher'])):
+                        $cls_res = $conn->query("SELECT * FROM classes ORDER BY id ASC");
 
                      <?php if (isset($_GET['edit_exam'])):
     $ee_id = (int)$_GET['edit_exam'];

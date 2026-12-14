@@ -2252,33 +2252,38 @@ $stmt->close();
 </div>
 <?php endif; endif; ?>
 
-                        <h3 style="color:#0f2942; margin-bottom:10px;">2. Online Exams List</h3>
-                        <div class="table-responsive">
-                            <table class="data-table">
-                                <thead><tr><th>Title</th><th>Subject</th><th>Class</th><th>Duration</th><th>Questions</th><th>Status</th><th>Actions</th></tr></thead>
-                                <tbody>
-                                    <?php if ($oe_res && $oe_res->num_rows > 0): while($oe = $oe_res->fetch_assoc()): ?>
-                                        <tr>
-                                            <td><strong><?php echo htmlspecialchars($oe['title']); ?></strong></td>
-                                            <td><?php echo htmlspecialchars($oe['subject_name']); ?></td>
-                                            <td><?php echo htmlspecialchars(($oe['class_name'] ?? '') . ($oe['section_name'] ? ' - ' . $oe['section_name'] : '')); ?></td>
-                                            <td><?php echo (int)$oe['duration_mins']; ?> min</td>
-                                            <td><?php echo (int)$oe['q_count']; ?> Qs</td>
-                                            <td><span style="padding:3px 8px; border-radius:4px; font-size:12px; font-weight:600; background:<?php echo $oe['status']==='Published'?'#dcfce7':'#fef3c7'; ?>; color:<?php echo $oe['status']==='Published'?'#166534':'#92400e'; ?>;"><?php echo htmlspecialchars($oe['status']); ?></span></td>
-                                            <td style="display:flex; gap:6px; flex-wrap:wrap;">
-                                                <a href="?page=online_exam&manage_q=<?php echo (int)$oe['id']; ?>" class="btn-primary-save" style="padding:4px 9px; font-size:12px; text-decoration:none;">Questions</a>
-                                                <form action="?page=online_exam" method="POST" style="display:inline;">
-                                                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                                    <input type="hidden" name="exam_id" value="<?php echo (int)$oe['id']; ?>">
-                                                    <input type="hidden" name="new_status" value="<?php echo $oe['status']==='Published'?'Draft':'Published'; ?>">
-                                                    <button type="submit" name="toggle_online_exam_status" class="btn-reset" style="padding:4px 9px; font-size:12px; cursor:pointer;"><?php echo $oe['status']==='Published'?'Unpublish':'Publish'; ?></button>
-                                                </form>
-                                                <form action="?page=online_exam" method="POST" style="display:inline;" onsubmit="return confirm('Delete exam?');">
-                                                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                                                    <input type="hidden" name="delete_online_exam_id" value="<?php echo (int)$oe['id']; ?>">
-                                                    <button type="submit" class="btn-logout" style="border:none; cursor:pointer; padding:4px 9px; font-size:12px;">Delete</button>
-                                                </form>
-                                            </td>
+                        <h<h3 style="color:#0f2942; margin-bottom:10px;">2. Online Exams List</h3>
+<div class="table-responsive">
+    <table class="data-table">
+        <thead><tr><th>Title</th><th>Subject</th><th>Class</th><th>Duration</th><th>Questions</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody>
+            <?php if ($oe_res && $oe_res->num_rows > 0): while($oe = $oe_res->fetch_assoc()): ?>
+                <tr>
+                    <td><strong><?php echo htmlspecialchars($oe['title']); ?></strong></td>
+                    <td><?php echo htmlspecialchars($oe['subject_name']); ?></td>
+                    <td><?php echo htmlspecialchars(($oe['class_name'] ?? '') . ($oe['section_name'] ? ' - ' . $oe['section_name'] : '')); ?></td>
+                    <td><?php echo (int)$oe['duration_mins']; ?> min</td>
+                    <td><?php echo (int)$oe['q_count']; ?> Qs</td>
+                    <td><span style="padding:3px 8px; border-radius:4px; font-size:12px; font-weight:600; background:<?php echo $oe['status']==='Published'?'#dcfce7':'#fef3c7'; ?>; color:<?php echo $oe['status']==='Published'?'#166534':'#92400e'; ?>;"><?php echo htmlspecialchars($oe['status']); ?></span></td>
+                    <td style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <a href="?page=online_exam&manage_q=<?php echo (int)$oe['id']; ?>" class="btn-primary-save" style="padding:4px 9px; font-size:12px; text-decoration:none;">Questions</a>
+                        <a href="?page=online_exam&edit_exam=<?php echo (int)$oe['id']; ?>" class="btn-reset" style="padding:4px 9px; font-size:12px; text-decoration:none;">Edit</a>
+                        
+                        <?php if (strtolower($current_role) === 'admin'): ?>
+                            <form action="?page=online_exam" method="POST" style="display:inline;">
+                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                                <input type="hidden" name="exam_id" value="<?php echo (int)$oe['id']; ?>">
+                                <input type="hidden" name="new_status" value="<?php echo $oe['status']==='Published'?'Draft':'Published'; ?>">
+                                <button type="submit" name="toggle_online_exam_status" class="btn-reset" style="padding:4px 9px; font-size:12px; cursor:pointer;"><?php echo $oe['status']==='Published'?'Unpublish':'Publish'; ?></button>
+                            </form>
+                        <?php endif; ?>
+
+                        <form action="?page=online_exam" method="POST" style="display:inline;" onsubmit="return confirm('Delete exam?');">
+                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                            <input type="hidden" name="delete_online_exam_id" value="<?php echo (int)$oe['id']; ?>">
+                            <button type="submit" class="btn-logout" style="border:none; cursor:pointer; padding:4px 9px; font-size:12px;">Delete</button>
+                        </form>
+                    </td>
                                         </tr>
                                     <?php endwhile; endif; ?>
                                 </tbody>

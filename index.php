@@ -921,6 +921,22 @@ $stmt->close();
         $stmt->close();
         $success_msg = "Exam status updated to $new_st.";
     }
+if (isset($_POST['update_online_exam'])) {
+    require_role(['admin', 'teacher']);
+    $eid = (int)$_POST['exam_id'];
+    $title = trim($_POST['title']);
+    $subject_name = trim($_POST['subject_name']);
+    $class_id = (int)$_POST['class_id'];
+    $section_name = trim($_POST['section_name']);
+    $duration_mins = (int)$_POST['duration_mins'];
+
+    $stmt = $conn->prepare("UPDATE online_exams SET title = ?, subject_name = ?, class_id = ?, section_name = ?, duration_mins = ? WHERE id = ?");
+    $stmt->bind_param("ssissi", $title, $subject_name, $class_id, $section_name, $duration_mins, $eid);
+    $stmt->execute();
+    $stmt->close();
+
+    $success_msg = "Exam updated successfully.";
+}
 
     if (isset($_POST['delete_online_exam_id'])) {
         require_role(['admin', 'teacher']);
@@ -2000,9 +2016,9 @@ $stmt->close();
                     <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
                     <?php if(!empty($msg)): ?><div class="alert alert-danger"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
 
-                                                            <?php if (in_array($current_role, ['admin', 'teacher'])):
+                    <?php if (in_array(strtolower($current_role), ['admin', 'teacher'])):
                         $cls_res = $conn->query("SELECT * FROM classes ORDER BY id ASC");
-                        
+
                         // Auto-detect subject name column in 'subjects' table
                         $sub_col = 'subject_name';
                         $sc_chk = $conn->query("SHOW COLUMNS FROM subjects");
@@ -2018,6 +2034,60 @@ $stmt->close();
                         $oe_res  = $conn->query("SELECT oe.*, c.`$c_col` AS class_name, (SELECT COUNT(*) FROM online_questions q WHERE q.exam_id = oe.id) AS q_count FROM online_exams oe LEFT JOIN classes c ON oe.class_id = c.id ORDER BY oe.id DESC");
                     ?>
 
+                        <?php if (isset($_GET['edit_exam'])):
+                            $ee_id = (int)$_GET['edit_exam'];
+                            $ee_info = $conn->query("SELECT * FROM online_exams WHERE id = $ee_id")->fetch_assoc();
+                            if ($ee_info):
+                        ?>
+                        <div style="background:#fefce8; border:1px solid #fde047; border-radius:8px; padding:18px; margin-bottom:24px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                                <h3 style="color:#854d0e;">Edit Exam: <?php echo htmlspecialchars($ee_info['title']); ?></h3>
+                                <a href="?page=online_exam" class="btn-reset" style="padding:6px 12px;">Cancel</a>
+                            </div>
+                            <form action="?page=online_exam" method="POST">
+                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                                <input type="hidden" name="exam_id" value="<?php echo $ee_id; ?>">
+                                <div class="form-grid">
+                                    <div class="form-group">
+                                        <label class="form-label">Exam Title *</label>
+                                        <input type="text" name="title" class="form-control" value="<?php echo htmlspecialchars($ee_info['title']); ?>" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Subject *</label>
+                                        <input type="text" name="subject_name" list="subjList" class="form-control" value="<?php echo htmlspecialchars($ee_info['subject_name']); ?>" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Class *</label>
+                                        <select name="class_id" class="form-select" required>
+                                            <option value="">-- Select Class --</option>
+                                            <?php if ($cls_res) { $cls_res->data_seek(0); while($c = $cls_res->fetch_assoc()): ?>
+                                                <option value="<?php echo (int)$c['id']; ?>" <?php echo ((int)$c['id'] === (int)$ee_info['class_id']) ? 'selected' : ''; ?>>
+                                                    <?php echo htmlspecialchars($c['class_name']); ?>
+                                                </option>
+                                            <?php endwhile; $cls_res->data_seek(0); } ?>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Section (Optional)</label>
+                                        <select name="section_name" class="form-select">
+                                            <option value="">All Sections</option>
+                                            <?php if ($sec_res) { $sec_res->data_seek(0); while($sc = $sec_res->fetch_assoc()): ?>
+                                                <option value="<?php echo htmlspecialchars($sc['maqaa_kutaa']); ?>" <?php echo ($sc['maqaa_kutaa'] === ($ee_info['section_name'] ?? '')) ? 'selected' : ''; ?>>
+                                                    <?php echo htmlspecialchars($sc['maqaa_kutaa']); ?>
+                                                </option>
+                                            <?php endwhile; $sec_res->data_seek(0); } ?>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Duration (Minutes) *</label>
+                                        <input type="number" name="duration_mins" class="form-control" value="<?php echo (int)$ee_info['duration_mins']; ?>" min="1" required>
+                                    </div>
+                                </div>
+                                <button type="submit" name="update_online_exam" class="btn-primary-save" style="margin-top:12px;"><i class="fa-solid fa-save"></i> Save Changes</button>
+                            </form>
+                        </div>
+                        <?php endif; endif; ?>
+
                         <h3 style="color:#0f2942; margin-bottom:10px;">1. Create New Online Exam</h3>
                         <form action="?page=online_exam" method="POST" style="background:#f8fafc; padding:16px; border:1px solid #cbd5e1; border-radius:8px; margin-bottom:22px;">
                             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
@@ -2032,6 +2102,7 @@ $stmt->close();
                                         <?php endwhile; ?>
                                     </datalist>
                                 </div>
+
                                 <div class="form-group">
                                     <label class="form-label">Class *</label>
                                     <select name="class_id" class="form-select" required>
@@ -2127,6 +2198,59 @@ $stmt->close();
                             </div>
                         </div>
                         <?php endif; endif; ?>
+<?php if (isset($_GET['edit_exam'])):
+    $ee_id = (int)$_GET['edit_exam'];
+    $ee_info = $conn->query("SELECT * FROM online_exams WHERE id = $ee_id")->fetch_assoc();
+    if ($ee_info):
+?>
+<div style="background:#fefce8; border:1px solid #fde047; border-radius:8px; padding:18px; margin-bottom:24px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3 style="color:#854d0e;">Edit Exam: <?php echo htmlspecialchars($ee_info['title']); ?></h3>
+        <a href="?page=online_exam" class="btn-reset" style="padding:6px 12px;">Cancel</a>
+    </div>
+    <form action="?page=online_exam" method="POST">
+        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+        <input type="hidden" name="exam_id" value="<?php echo $ee_id; ?>">
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label">Exam Title *</label>
+                <input type="text" name="title" class="form-control" value="<?php echo htmlspecialchars($ee_info['title']); ?>" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Subject *</label>
+                <input type="text" name="subject_name" list="subjList" class="form-control" value="<?php echo htmlspecialchars($ee_info['subject_name']); ?>" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Class *</label>
+                <select name="class_id" class="form-select" required>
+                    <option value="">-- Select Class --</option>
+                    <?php if ($cls_res) { $cls_res->data_seek(0); while($c = $cls_res->fetch_assoc()): ?>
+                        <option value="<?php echo (int)$c['id']; ?>" <?php echo ((int)$c['id'] === (int)$ee_info['class_id']) ? 'selected' : ''; ?>>
+                            <?php echo htmlspecialchars($c['class_name']); ?>
+                        </option>
+                    <?php endwhile; $cls_res->data_seek(0); } ?>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Section (Optional)</label>
+                <select name="section_name" class="form-select">
+                    <option value="">All Sections</option>
+                    <?php if ($sec_res) { $sec_res->data_seek(0); while($sc = $sec_res->fetch_assoc()): ?>
+                        <option value="<?php echo htmlspecialchars($sc['maqaa_kutaa']); ?>" <?php echo ($sc['maqaa_kutaa'] === ($ee_info['section_name'] ?? '')) ? 'selected' : ''; ?>>
+                            <?php echo htmlspecialchars($sc['maqaa_kutaa']); ?>
+                        </option>
+                    <?php endwhile; $sec_res->data_seek(0); } ?>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Duration (Minutes) *</label>
+                <input type="number" name="duration_mins" class="form-control" value="<?php echo (int)$ee_info['duration_mins']; ?>" min="1" required>
+            </div>
+        </div>
+        <button type="submit" name="update_online_exam" class="btn-primary-save" style="margin-top:12px;"><i class="fa-solid fa-save"></i> Save Changes</button>
+    </form>
+</div>
+<?php endif; endif; ?>
 
                         <h3 style="color:#0f2942; margin-bottom:10px;">2. Online Exams List</h3>
                         <div class="table-responsive">

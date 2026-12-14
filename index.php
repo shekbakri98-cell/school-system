@@ -748,7 +748,7 @@ $stmt->close();
         $stmt->close();
     }
     if (isset($_POST['delete_exam_id'])) {
-        require_role(['admin', 'teacher']);
+        require_role(['admin']);
         $id = (int)$_POST['delete_exam_id'];
         $conn->query("DELETE FROM exams WHERE id = $id");
         $success_msg = "Exam deleted.";
@@ -912,7 +912,7 @@ $stmt->close();
     }
 
     if (isset($_POST['toggle_online_exam_status'])) {
-        require_role(['admin', 'teacher']);
+        require_role(['admin']);
         $eid = (int)$_POST['exam_id'];
         $new_st = ($_POST['new_status'] === 'Published') ? 'Published' : 'Draft';
         $stmt = $conn->prepare("UPDATE online_exams SET status = ? WHERE id = ?");
@@ -923,7 +923,7 @@ $stmt->close();
     }
 
     if (isset($_POST['delete_online_exam_id'])) {
-        require_role(['admin', 'teacher']);
+        require_role(['admin']);
         $eid = (int)$_POST['delete_online_exam_id'];
         $conn->query("DELETE FROM online_questions WHERE exam_id = $eid");
         $conn->query("DELETE FROM online_exam_results WHERE exam_id = $eid");
@@ -2000,7 +2000,7 @@ $stmt->close();
                     <?php if(!empty($success_msg)): ?><div class="alert alert-success"><?php echo htmlspecialchars($success_msg); ?></div><?php endif; ?>
                     <?php if(!empty($msg)): ?><div class="alert alert-danger"><?php echo htmlspecialchars($msg); ?></div><?php endif; ?>
 
-                                                            <?php if (in_array($current_role, ['admin', 'teacher'])):
+                                                            <?php if (in_array($current_role, ['admin'])):
                         $cls_res = $conn->query("SELECT * FROM classes ORDER BY id ASC");
                         
                         // Auto-detect subject name column in 'subjects' table

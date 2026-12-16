@@ -979,11 +979,11 @@ if (isset($_POST['update_online_exam'])) {
                 $cid_m = (int)$oe_row['class_id'];
                 $tit_m = $conn->real_escape_string($oe_row['title']);
 
-                $sb_q = $conn->query("SELECT id FROM subjects WHERE subject_name = '$sub_n' AND class_id = $cid_m LIMIT 1");
+                $sb_q = $conn->query("SELECT id FROM subjects WHERE (LOWER(TRIM(subject_name)) LIKE LOWER(CONCAT('%', TRIM('$sub_n'), '%')) OR LOWER(TRIM('$sub_n')) LIKE LOWER(CONCAT('%', TRIM(subject_name), '%'))) AND class_id = $cid_m LIMIT 1");
                 if (!$sb_q || $sb_q->num_rows === 0) {
-                    $sb_q = $conn->query("SELECT id FROM subjects WHERE subject_name = '$sub_n' LIMIT 1");
+                    $sb_q = $conn->query("SELECT id FROM subjects WHERE LOWER(TRIM(subject_name)) LIKE LOWER(CONCAT('%', TRIM('$sub_n'), '%')) OR LOWER(TRIM('$sub_n')) LIKE LOWER(CONCAT('%', TRIM(subject_name), '%')) LIMIT 1");
                 }
-                $ex_q = $conn->query("SELECT id FROM exams WHERE exam_name = '$tit_m' LIMIT 1");
+                $ex_q = $conn->query("SELECT id FROM exams WHERE LOWER(TRIM(exam_name)) LIKE LOWER(CONCAT('%', TRIM('$tit_m'), '%')) LIMIT 1");
                 if (!$ex_q || $ex_q->num_rows === 0) {
                     $ex_q = $conn->query("SELECT id FROM exams ORDER BY id DESC LIMIT 1");
                 }
@@ -1003,6 +1003,7 @@ if (isset($_POST['update_online_exam'])) {
         }
         $stmt->close();
     }
+
 
     if (isset($_POST['save_marks'])) {
         require_role(['admin', 'teacher']);
@@ -2324,11 +2325,13 @@ $stmt->close();
 
 
                                         <?php else:
-                        $stu_id = (int)($_SESSION['linked_id'] ?? 0);
-                        if ($stu_id <= 0) {
-                            $u_row = $conn->query("SELECT id FROM students WHERE student_id = '" . $conn->real_escape_string($_SESSION['username']) . "'")->fetch_assoc();
-                            $stu_id = (int)($u_row['id'] ?? $_SESSION['user_id']);
-                        }
+                                $stu_id = (int)($_SESSION['linked_id'] ?? 0);
+        if ($stu_id <= 0) {
+            $uname_esc = $conn->real_escape_string($_SESSION['username'] ?? '');
+            $u_row = $conn->query("SELECT id FROM students WHERE student_id = '$uname_esc' LIMIT 1")->fetch_assoc();
+            $stu_id = (int)($u_row['id'] ?? 0);
+        }
+
                         if (isset($_GET['take_exam'])):
                             $tid = (int)$_GET['take_exam'];
                             $chk = $conn->query("SELECT id FROM online_exam_results WHERE exam_id = $tid AND student_id = $stu_id");
@@ -2504,19 +2507,23 @@ $stmt->close();
                         <button type="submit" class="btn-primary-save">Load Students</button>
                     </form>
 
-                                                <?php if ($sel_ex > 0 && $sel_sub > 0):
+                                                                   <?php if ($sel_ex > 0 && $sel_sub > 0):
                         $sub_info = $conn->query("SELECT class_id, subject_name FROM subjects WHERE id = $sel_sub")->fetch_assoc();
                         $cid = (int)($sub_info['class_id'] ?? 0);
-                        $sub_name_esc = $conn->real_escape_string($sub_info['subject_name'] ?? '');
+                        // Maqaa gosa barnootaa qulqulleessuu (fkn: "Grade 12 - English" -> "English")
+                        $raw_sub = $sub_info['subject_name'] ?? '';
+                        $clean_sub = trim(preg_replace('/^.*-\s*/', '', $raw_sub));
+                        $sub_name_esc = $conn->real_escape_string($clean_sub);
 
-                        // Qabxii duraan marks keessa jiru, yoo hin jiraanne ammoo kan online_exam_results keessaa gosa barnootaa (subject) sana qofaan fiduu
+                        // Qabxii duraan marks keessa jiru, yoo hin jiraanne ammoo kan online_exam_results keessaa offumaan fiduu
                         $stu_q = $conn->query("SELECT s.id, s.student_id, s.first_name, s.last_name, 
                             COALESCE(
                                 m.mark_obtained,
                                 (SELECT oer.score FROM online_exam_results oer 
                                  JOIN online_exams oe ON oer.exam_id = oe.id 
                                  WHERE oer.student_id = s.id 
-                                   AND oe.subject_name = '$sub_name_esc' 
+                                   AND (LOWER(TRIM(oe.subject_name)) LIKE CONCAT('%', LOWER('$sub_name_esc'), '%')
+                                        OR LOWER('$sub_name_esc') LIKE CONCAT('%', LOWER(TRIM(oe.subject_name)), '%'))
                                  ORDER BY oer.id DESC LIMIT 1)
                             ) AS mark_obtained
                             FROM students s 
@@ -2524,8 +2531,7 @@ $stmt->close();
                             WHERE s.class_id = $cid 
                             ORDER BY s.first_name ASC");
                     ?>
-
-                        <form action="?page=mark_manage&exam_id=<?php echo $sel_ex; ?>&subject_id=<?php echo $sel_sub; ?>" method="POST">
+                      <form action="?page=mark_manage&exam_id=<?php echo $sel_ex; ?>&subject_id=<?php echo $sel_sub; ?>" method="POST">
                             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                             <input type="hidden" name="exam_id" value="<?php echo $sel_ex; ?>">
                             <input type="hidden" name="subject_id" value="<?php echo $sel_sub; ?>">

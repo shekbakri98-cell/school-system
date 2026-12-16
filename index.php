@@ -748,7 +748,7 @@ $stmt->close();
         $stmt->close();
     }
     if (isset($_POST['delete_exam_id'])) {
-        require_role(['admin', 'teacher']);
+        require_role(['admin']);
         $id = (int)$_POST['delete_exam_id'];
         $conn->query("DELETE FROM exams WHERE id = $id");
         $success_msg = "Exam deleted.";
@@ -939,7 +939,7 @@ if (isset($_POST['update_online_exam'])) {
 }
 
     if (isset($_POST['delete_online_exam_id'])) {
-        require_role(['admin', 'teacher']);
+        require_role(['admin']);
         $eid = (int)$_POST['delete_online_exam_id'];
         $conn->query("DELETE FROM online_questions WHERE exam_id = $eid");
         $conn->query("DELETE FROM online_exam_results WHERE exam_id = $eid");
@@ -2269,28 +2269,29 @@ $stmt->close();
                         <a href="?page=online_exam&manage_q=<?php echo (int)$oe['id']; ?>" class="btn-primary-save" style="padding:4px 9px; font-size:12px; text-decoration:none;">Questions</a>
                         <a href="?page=online_exam&edit_exam=<?php echo (int)$oe['id']; ?>" class="btn-reset" style="padding:4px 9px; font-size:12px; text-decoration:none;">Edit</a>
                         
-                        <?php if (strtolower($current_role) === 'admin'): ?>
+                        <?                        <?php if (strtolower($current_role) === 'admin'): ?>
                             <form action="?page=online_exam" method="POST" style="display:inline;">
                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                                 <input type="hidden" name="exam_id" value="<?php echo (int)$oe['id']; ?>">
                                 <input type="hidden" name="new_status" value="<?php echo $oe['status']==='Published'?'Draft':'Published'; ?>">
                                 <button type="submit" name="toggle_online_exam_status" class="btn-reset" style="padding:4px 9px; font-size:12px; cursor:pointer;"><?php echo $oe['status']==='Published'?'Unpublish':'Publish'; ?></button>
                             </form>
-                        <?php endif; ?>
 
-                        <form action="?page=online_exam" method="POST" style="display:inline;" onsubmit="return confirm('Delete exam?');">
-                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-                            <input type="hidden" name="delete_online_exam_id" value="<?php echo (int)$oe['id']; ?>">
-                            <button type="submit" class="btn-logout" style="border:none; cursor:pointer; padding:4px 9px; font-size:12px;">Delete</button>
-                        </form>
+                            <form action="?page=online_exam" method="POST" style="display:inline;" onsubmit="return confirm('Delete exam?');">
+                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                                <input type="hidden" name="delete_online_exam_id" value="<?php echo (int)$oe['id']; ?>">
+                                <button type="submit" class="btn-logout" style="border:none; cursor:pointer; padding:4px 9px; font-size:12px;">Delete</button>
+                            </form>
+                        <?php endif; ?>
                     </td>
+
                                         </tr>
                                     <?php endwhile; endif; ?>
                                 </tbody>
                             </table>
                         </div>
 
-                    <?php else:
+                                        <?php else:
                         $stu_id = (int)($_SESSION['linked_id'] ?? 0);
                         if ($stu_id <= 0) {
                             $u_row = $conn->query("SELECT id FROM students WHERE student_id = '" . $conn->real_escape_string($_SESSION['username']) . "'")->fetch_assoc();
@@ -2334,32 +2335,100 @@ $stmt->close();
                         <?php else: ?>
                             <div class="alert alert-danger">Exam not available or already submitted.</div>
                         <?php endif; else:
-                            $pub_res = $conn->query("SELECT oe.*, c.class_name, r.score, r.total_points FROM online_exams oe LEFT JOIN classes c ON oe.class_id = c.id LEFT JOIN online_exam_results r ON r.exam_id = oe.id AND r.student_id = $stu_id WHERE oe.status = 'Published' ORDER BY oe.id DESC");
+                            $sel_stream  = trim($_GET['stream'] ?? '');
+                            $sel_subject = trim($_GET['subject'] ?? '');
+
+                            $st_streams  = $conn->query("SELECT DISTINCT section_name FROM online_exams WHERE status = 'Published' AND section_name IS NOT NULL AND section_name != '' ORDER BY section_name ASC");
+                            $st_subjects = $conn->query("SELECT DISTINCT subject_name FROM online_exams WHERE status = 'Published' AND subject_name IS NOT NULL AND subject_name != '' ORDER BY subject_name ASC");
+
+                            $where_sql = "WHERE oe.status = 'Published'";
+                            if ($sel_stream !== '') {
+                                $esc_stream = $conn->real_escape_string($sel_stream);
+                                $where_sql .= " AND (oe.section_name = '$esc_stream' OR oe.section_name = '' OR oe.section_name IS NULL)";
+                            }
+                            if ($sel_subject !== '') {
+                                $esc_sub = $conn->real_escape_string($sel_subject);
+                                $where_sql .= " AND oe.subject_name = '$esc_sub'";
+                            }
+
+                            $pub_res = $conn->query("SELECT oe.*, c.class_name, r.score, r.total_points FROM online_exams oe LEFT JOIN classes c ON oe.class_id = c.id LEFT JOIN online_exam_results r ON r.exam_id = oe.id AND r.student_id = $stu_id $where_sql ORDER BY oe.id DESC");
                         ?>
-                            <div class="table-responsive">
-                                <table class="data-table">
-                                    <thead><tr><th>Exam Title</th><th>Subject</th><th>Class</th><th>Duration</th><th>Action / Score</th></tr></thead>
-                                    <tbody>
-                                        <?php if ($pub_res && $pub_res->num_rows > 0): while($pe = $pub_res->fetch_assoc()): ?>
-                                            <tr>
-                                                                                                <td><strong><?php echo htmlspecialchars($pe['title']); ?></strong></td>
-                                                <td><?php echo htmlspecialchars($pe['subject_name']); ?></td>
-                                                <td><?php echo htmlspecialchars($pe['class_name'] ?? ''); ?></td>
-                                                <td><?php echo (int)$pe['duration_mins']; ?> min</td>
-                                                <td>
-                                                    <?php if ($pe['score'] !== null): ?>
-                                                        <span style="color:#166534; font-weight:700;">Submitted: <?php echo (int)$pe['score'] . ' / ' . (int)$pe['total_points']; ?></span>
-                                                    <?php else: ?>
-                                                        <a href="?page=online_exam&take_exam=<?php echo (int)$pe['id']; ?>" class="btn-primary-save" style="padding:5px 12px; font-size:12.5px; text-decoration:none;">Start Exam</a>
-                                                    <?php endif; ?>
-                                                </td>
-                                            </tr>
-                                        <?php endwhile; else: ?>
-                                            <tr><td colspan="5" style="text-align:center;">No published exams available right now.</td></tr>
-                                        <?php endif; ?>
-                                    </tbody>
-                                </table>
+                            <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:16px; margin-bottom:20px;">
+                                <h4 style="color:#0f2942; margin-bottom:12px;"><i class="fa-solid fa-filter"></i> Qormaata Jalqabuu Dura Stream fi Subject Filadhu</h4>
+                                <form method="GET" action="index.php" style="display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end;">
+                                    <input type="hidden" name="page" value="online_exam">
+
+                                    <div class="form-group" style="min-width:210px; margin-bottom:0;">
+                                        <label class="form-label">1. Stream / Section Filadhu *</label>
+                                        <select name="stream" class="form-select" required>
+                                            <option value="">-- Stream Filadhu --</option>
+                                            <?php if ($st_streams && $st_streams->num_rows > 0): while($str = $st_streams->fetch_assoc()): ?>
+                                                <option value="<?php echo htmlspecialchars($str['section_name']); ?>" <?php if($sel_stream === $str['section_name']) echo 'selected'; ?>>
+                                                    <?php echo htmlspecialchars($str['section_name']); ?>
+                                                </option>
+                                            <?php endwhile; else: ?>
+                                                <option value="Natural Science" <?php if($sel_stream === 'Natural Science') echo 'selected'; ?>>Natural Science</option>
+                                                <option value="Social Science" <?php if($sel_stream === 'Social Science') echo 'selected'; ?>>Social Science</option>
+                                            <?php endif; ?>
+                                        </select>
+                                    </div>
+
+                                    <div class="form-group" style="min-width:210px; margin-bottom:0;">
+                                        <label class="form-label">2. Subject Filadhu *</label>
+                                        <select name="subject" class="form-select" required>
+                                            <option value="">-- Subject Filadhu --</option>
+                                            <?php if ($st_subjects): while($sbj = $st_subjects->fetch_assoc()): ?>
+                                                <option value="<?php echo htmlspecialchars($sbj['subject_name']); ?>" <?php if($sel_subject === $sbj['subject_name']) echo 'selected'; ?>>
+                                                    <?php echo htmlspecialchars($sbj['subject_name']); ?>
+                                                </option>
+                                            <?php endwhile; endif; ?>
+                                        </select>
+                                    </div>
+
+                                    <button type="submit" class="btn-primary-save"><i class="fa-solid fa-magnifying-glass"></i> Qormaata Argisiisi</button>
+                                    <?php if ($sel_stream !== '' || $sel_subject !== ''): ?>
+                                        <a href="?page=online_exam" class="btn-reset" style="text-decoration:none;">Reset</a>
+                                    <?php endif; ?>
+                                </form>
                             </div>
+
+                            <?php if ($sel_stream === '' || $sel_subject === ''): ?>
+                                <div class="alert" style="background:#eff6ff; color:#1e40af; border:1px solid #93c5fd;">
+                                    <i class="fa-solid fa-circle-info"></i> Qormaata keessan argachuu fi jalqabuuf dura <strong>Stream</strong> fi <strong>Subject</strong> filadhaa.
+                                </div>
+
+                                    <table class="data-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Exam Title</th>
+                                                <th>Subject</th>
+                                                <th>Class / Stream</th>
+                                                <th>Duration</th>
+                                                <th>Action / Score</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <?php if ($pub_res && $pub_res->num_rows > 0): while($pe = $pub_res->fetch_assoc()): ?>
+                                                <tr>
+                                                    <td><strong><?php echo htmlspecialchars($pe['title']); ?></strong></td>
+                                                    <td><?php echo htmlspecialchars($pe['subject_name']); ?></td>
+                                                    <td><?php echo htmlspecialchars(($pe['class_name'] ?? '') . (!empty($pe['section_name']) ? ' - ' . $pe['section_name'] : '')); ?></td>
+                                                    <td><?php echo (int)$pe['duration_mins']; ?> min</td>
+                                                    <td>
+                                                        <?php if ($pe['score'] !== null): ?>
+                                                            <span style="color:#166534; font-weight:700;">Submitted: <?php echo (int)$pe['score'] . ' / ' . (int)$pe['total_points']; ?></span>
+                                                        <?php else: ?>
+                                                            <a href="?page=online_exam&take_exam=<?php echo (int)$pe['id']; ?>" class="btn-primary-save" style="padding:5px 12px; font-size:12.5px; text-decoration:none;">Start Exam</a>
+                                                        <?php endif; ?>
+                                                    </td>
+                                                </tr>
+                                            <?php endwhile; else: ?>
+                                                <tr><td colspan="5" style="text-align:center;">No published exams available for this Stream and Subject right now.</td></tr>
+                                            <?php endif; ?>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            <?php endif; ?>
                         <?php endif; ?>
                     <?php endif; ?>
                 </div>

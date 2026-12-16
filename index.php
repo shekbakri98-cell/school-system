@@ -2502,8 +2502,21 @@ $stmt->close();
                 </div>
 
             <!-- ==================== RESULT ==================== -->
-            <?php elseif ($page == 'result'):
-                $res_q = $conn->query("SELECT m.*, s.student_id AS stu_code, s.first_name, s.last_name, e.exam_name, sb.subject_name FROM marks m JOIN students s ON m.student_id = s.id JOIN exams e ON m.exam_id = e.id JOIN subjects sb ON m.subject_id = sb.id ORDER BY m.id DESC");
+           <?php elseif ($page == 'result'):
+                $where_res = "";
+                if (strtolower($current_role) === 'student') {
+                    $my_linked_id = (int)($_SESSION['linked_id'] ?? 0);
+                    $my_username  = $conn->real_escape_string($_SESSION['username'] ?? '');
+                    $where_res    = " WHERE (s.id = $my_linked_id OR s.student_id = '$my_username')";
+                }
+
+                $res_q = $conn->query("SELECT m.*, s.student_id AS stu_code, s.first_name, s.last_name, e.exam_name, sb.subject_name 
+                    FROM marks m 
+                    JOIN students s ON m.student_id = s.id 
+                    JOIN exams e ON m.exam_id = e.id 
+                    JOIN subjects sb ON m.subject_id = sb.id 
+                    $where_res 
+                    ORDER BY m.id DESC");
             ?>
                 <div class="card-banner">
                     <div class="card-banner-title"><i class="fa-solid fa-square-poll-vertical"></i> Bu'aa Qormaataa (Exam Results)</div>
@@ -2521,11 +2534,14 @@ $stmt->close();
                                         <td><?php echo htmlspecialchars($r['subject_name']); ?></td>
                                         <td><strong><?php echo htmlspecialchars($r['mark_obtained']); ?></strong></td>
                                     </tr>
-                                <?php endwhile; endif; ?>
+                                <?php endwhile; else: ?>
+                                    <tr><td colspan="5" style="text-align:center;">Qabxiin galmaa'e ammaaf hin jiru.</td></tr>
+                                <?php endif; ?>
                             </tbody>
                         </table>
                     </div>
                 </div>
+
 
             <!-- ==================== PROMOTION ==================== -->
             <?php elseif ($page == 'promotion'):

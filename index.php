@@ -2392,11 +2392,12 @@ $stmt->close();
                                 </form>
                             </div>
 
-                            <?php if ($sel_stream === '' || $sel_subject === ''): ?>
+                                                            <?php if ($sel_stream === '' || $sel_subject === ''): ?>
                                 <div class="alert" style="background:#eff6ff; color:#1e40af; border:1px solid #93c5fd;">
                                     <i class="fa-solid fa-circle-info"></i> Qormaata keessan argachuu fi jalqabuuf dura <strong>Stream</strong> fi <strong>Subject</strong> filadhaa.
                                 </div>
-
+                            <?php else: ?>
+                                <div class="table-responsive">
                                     <table class="data-table">
                                         <thead>
                                             <tr>
@@ -2432,6 +2433,7 @@ $stmt->close();
                         <?php endif; ?>
                     <?php endif; ?>
                 </div>
+
 
             <!-- ==================== MARK MANAGE ==================== -->
             <?php elseif ($page == 'mark_manage'):

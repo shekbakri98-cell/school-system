@@ -2252,7 +2252,7 @@ $stmt->close();
 </div>
 <?php endif; endif; ?>
 
-                        <h<h3 style="color:#0f2942; margin-bottom:10px;">2. Online Exams List</h3>
+                       <h3 style="color:#0f2942; margin-bottom:10px;">2. Online Exams List</h3>
 <div class="table-responsive">
     <table class="data-table">
         <thead><tr><th>Title</th><th>Subject</th><th>Class</th><th>Duration</th><th>Questions</th><th>Status</th><th>Actions</th></tr></thead>
@@ -2268,8 +2268,7 @@ $stmt->close();
                     <td style="display:flex; gap:6px; flex-wrap:wrap;">
                         <a href="?page=online_exam&manage_q=<?php echo (int)$oe['id']; ?>" class="btn-primary-save" style="padding:4px 9px; font-size:12px; text-decoration:none;">Questions</a>
                         <a href="?page=online_exam&edit_exam=<?php echo (int)$oe['id']; ?>" class="btn-reset" style="padding:4px 9px; font-size:12px; text-decoration:none;">Edit</a>
-                        
-                        <?                        <?php if (strtolower($current_role) === 'admin'): ?>
+                        <?php if (strtolower($current_role) === 'admin'): ?>
                             <form action="?page=online_exam" method="POST" style="display:inline;">
                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                                 <input type="hidden" name="exam_id" value="<?php echo (int)$oe['id']; ?>">
@@ -2284,12 +2283,12 @@ $stmt->close();
                             </form>
                         <?php endif; ?>
                     </td>
+                </tr>
+            <?php endwhile; endif; ?>
+        </tbody>
+    </table>
+</div>
 
-                                        </tr>
-                                    <?php endwhile; endif; ?>
-                                </tbody>
-                            </table>
-                        </div>
 
                                         <?php else:
                         $stu_id = (int)($_SESSION['linked_id'] ?? 0);
@@ -2332,7 +2331,7 @@ $stmt->close();
                                     if (secs <= 0) { clearInterval(iv); document.getElementById('studentExamForm').submit(); }
                                 }, 1000);
                             </script>
-                        <?php else: ?>
+                                               <?php else: ?>
                             <div class="alert alert-danger">Exam not available or already submitted.</div>
                         <?php endif; else:
                             $sel_stream  = trim($_GET['stream'] ?? '');
@@ -2392,7 +2391,7 @@ $stmt->close();
                                 </form>
                             </div>
 
-                                                            <?php if ($sel_stream === '' || $sel_subject === ''): ?>
+                            <?php if ($sel_stream === '' || $sel_subject === ''): ?>
                                 <div class="alert" style="background:#eff6ff; color:#1e40af; border:1px solid #93c5fd;">
                                     <i class="fa-solid fa-circle-info"></i> Qormaata keessan argachuu fi jalqabuuf dura <strong>Stream</strong> fi <strong>Subject</strong> filadhaa.
                                 </div>
@@ -2433,7 +2432,6 @@ $stmt->close();
                         <?php endif; ?>
                     <?php endif; ?>
                 </div>
-
 
             <!-- ==================== MARK MANAGE ==================== -->
             <?php elseif ($page == 'mark_manage'):

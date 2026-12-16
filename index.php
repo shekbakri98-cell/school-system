@@ -2474,6 +2474,45 @@ $stmt->close();
 
             <!-- ==================== MARK MANAGE ==================== -->
             <?php elseif ($page == 'mark_manage'):
+                // Qabxii Online Exam hunda offumaan gara marks tti galchuu (Auto-Sync)
+                $sync_q = $conn->query("SELECT oer.student_id AS raw_sid, oer.score, oe.title, oe.subject_name, oe.class_id, u.username 
+                    FROM online_exam_results oer 
+                    JOIN online_exams oe ON oer.exam_id = oe.id 
+                    LEFT JOIN users u ON oer.student_id = u.id");
+                if ($sync_q && $sync_q->num_rows > 0) {
+                    while ($sr = $sync_q->fetch_assoc()) {
+                        $score_s = (float)$sr['score'];
+                        $sub_s   = $conn->real_escape_string($sr['subject_name']);
+                        $tit_s   = $conn->real_escape_string($sr['title']);
+                        $cid_s   = (int)$sr['class_id'];
+                        $raw_id  = (int)$sr['raw_sid'];
+                        $uname_s = $conn->real_escape_string($sr['username'] ?? '');
+
+                        $st_find = $conn->query("SELECT id FROM students WHERE id = $raw_id OR student_id = '$uname_s' LIMIT 1");
+                        if (!$st_find || $st_find->num_rows === 0) continue;
+                        $real_st_id = (int)$st_find->fetch_assoc()['id'];
+
+                        $sb_find = $conn->query("SELECT id FROM subjects WHERE (LOWER(TRIM(subject_name)) LIKE LOWER(CONCAT('%', TRIM('$sub_s'), '%')) OR LOWER(TRIM('$sub_s')) LIKE LOWER(CONCAT('%', TRIM(subject_name), '%'))) AND class_id = $cid_s LIMIT 1");
+                        if (!$sb_find || $sb_find->num_rows === 0) {
+                            $sb_find = $conn->query("SELECT id FROM subjects WHERE LOWER(TRIM(subject_name)) LIKE LOWER(CONCAT('%', TRIM('$sub_s'), '%')) OR LOWER(TRIM('$sub_s')) LIKE LOWER(CONCAT('%', TRIM(subject_name), '%')) LIMIT 1");
+                        }
+
+                        $ex_find = $conn->query("SELECT id FROM exams WHERE LOWER(TRIM(exam_name)) LIKE LOWER(CONCAT('%', TRIM('$tit_s'), '%')) LIMIT 1");
+                        if (!$ex_find || $ex_find->num_rows === 0) {
+                            $ex_find = $conn->query("SELECT id FROM exams ORDER BY id DESC LIMIT 1");
+                        }
+
+                        if ($sb_find && $sb_find->num_rows > 0 && $ex_find && $ex_find->num_rows > 0) {
+                            $r_sub = (int)$sb_find->fetch_assoc()['id'];
+                            $r_ex  = (int)$ex_find->fetch_assoc()['id'];
+                            $chk_dup = $conn->query("SELECT id FROM marks WHERE student_id = $real_st_id AND exam_id = $r_ex AND subject_id = $r_sub");
+                            if (!$chk_dup || $chk_dup->num_rows === 0) {
+                                $conn->query("INSERT INTO marks (student_id, exam_id, subject_id, mark_obtained) VALUES ($real_st_id, $r_ex, $r_sub, $score_s)");
+                            }
+                        }
+                    }
+                }
+
                 $ex_res  = $conn->query("SELECT * FROM exams ORDER BY id DESC");
                 $sub_res = $conn->query("SELECT sb.*, c.class_name FROM subjects sb LEFT JOIN classes c ON sb.class_id = c.id ORDER BY sb.id ASC");
                 $sel_ex  = (int)($_GET['exam_id'] ?? 0);
@@ -2506,6 +2545,7 @@ $stmt->close();
                         </div>
                         <button type="submit" class="btn-primary-save">Load Students</button>
                     </form>
+
 
                                                                    <?php if ($sel_ex > 0 && $sel_sub > 0):
                         $sub_info = $conn->query("SELECT class_id, subject_name FROM subjects WHERE id = $sel_sub")->fetch_assoc();

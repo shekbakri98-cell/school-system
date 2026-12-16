@@ -2286,7 +2286,38 @@ $stmt->close();
 </div>
 <?php endif; endif; ?>
 
-                       <h3 style="color:#0f2942; margin-bottom:10px;">2. Online Exams List</h3>
+                   <?php if (isset($_GET['view_results'])):
+    $v_eid = (int)$_GET['view_results'];
+    $v_ex  = $conn->query("SELECT title, subject_name FROM online_exams WHERE id = $v_eid")->fetch_assoc();
+    $v_res = $conn->query("SELECT r.*, s.student_id AS stu_code, s.first_name, s.last_name, u.username 
+        FROM online_exam_results r 
+        LEFT JOIN students s ON r.student_id = s.id 
+        LEFT JOIN users u ON r.student_id = u.id 
+        WHERE r.exam_id = $v_eid ORDER BY r.id DESC");
+?>
+    <div style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:8px; padding:16px; margin-bottom:20px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <h4 style="color:#0369a1;">Results: <?php echo htmlspecialchars(($v_ex['title'] ?? '') . ' - ' . ($v_ex['subject_name'] ?? '')); ?></h4>
+            <a href="?page=online_exam" class="btn-reset" style="padding:5px 12px; text-decoration:none;">Close</a>
+        </div>
+        <table class="data-table">
+            <thead><tr><th>Student ID</th><th>Maqaa Barataa</th><th>Qabxii (Score)</th></tr></thead>
+            <tbody>
+                <?php if ($v_res && $v_res->num_rows > 0): while($vr = $v_res->fetch_assoc()): ?>
+                    <tr>
+                        <td><?php echo htmlspecialchars($vr['stu_code'] ?? $vr['username'] ?? $vr['student_id']); ?></td>
+                        <td><strong><?php echo htmlspecialchars(trim(($vr['first_name'] ?? '') . ' ' . ($vr['last_name'] ?? '')) ?: 'Student'); ?></strong></td>
+                        <td><strong><?php echo (int)$vr['score'] . ' / ' . (int)$vr['total_points']; ?></strong></td>
+                    </tr>
+                <?php endwhile; else: ?>
+                    <tr><td colspan="3" style="text-align:center;">Ammallee barataan qormaata kana xumure hin jiru.</td></tr>
+                <?php endif; ?>
+            </tbody>
+        </table>
+    </div>
+<?php endif; ?>
+   
+                    <h3 style="color:#0f2942; margin-bottom:10px;">2. Online Exams List</h3>
 <div class="table-responsive">
     <table class="data-table">
         <thead><tr><th>Title</th><th>Subject</th><th>Class</th><th>Duration</th><th>Questions</th><th>Status</th><th>Actions</th></tr></thead>
@@ -2300,8 +2331,10 @@ $stmt->close();
                     <td><?php echo (int)$oe['q_count']; ?> Qs</td>
                     <td><span style="padding:3px 8px; border-radius:4px; font-size:12px; font-weight:600; background:<?php echo $oe['status']==='Published'?'#dcfce7':'#fef3c7'; ?>; color:<?php echo $oe['status']==='Published'?'#166534':'#92400e'; ?>;"><?php echo htmlspecialchars($oe['status']); ?></span></td>
                     <td style="display:flex; gap:6px; flex-wrap:wrap;">
-                        <a href="?page=online_exam&manage_q=<?php echo (int)$oe['id']; ?>" class="btn-primary-save" style="padding:4px 9px; font-size:12px; text-decoration:none;">Questions</a>
+                       <a href="?page=online_exam&manage_q=<?php echo (int)$oe['id']; ?>" class="btn-primary-save" style="padding:4px 9px; font-size:12px; text-decoration:none;">Questions</a>
                         <a href="?page=online_exam&edit_exam=<?php echo (int)$oe['id']; ?>" class="btn-reset" style="padding:4px 9px; font-size:12px; text-decoration:none;">Edit</a>
+                        <a href="?page=online_exam&view_results=<?php echo (int)$oe['id']; ?>" class="btn-reset" style="padding:4px 9px; font-size:12px; text-decoration:none; background:#e0f2fe; color:#0369a1; border-color:#7dd3fc;">Results</a>
+
                         <?php if (strtolower($current_role) === 'admin'): ?>
                             <form action="?page=online_exam" method="POST" style="display:inline;">
                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">

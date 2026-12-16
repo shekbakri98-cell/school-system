@@ -2303,9 +2303,11 @@ $stmt->close();
                             if ($ex_info && (!$chk || $chk->num_rows === 0)):
                                 $qs = $conn->query("SELECT * FROM online_questions WHERE exam_id = $tid ORDER BY id ASC");
                     ?>
-                                                        <div style="position:sticky; top:0; z-index:999; display:flex; justify-content:space-between; align-items:center; background:#fef2f2; border:1px solid #fecaca; padding:12px 16px; border-radius:8px; margin-bottom:18px; box-shadow:0 4px 6px rgba(0,0,0,0.08);">
+                                                                                    <div style="background:#f1f5f9; border:1px solid #cbd5e1; padding:12px 16px; border-radius:8px; margin-bottom:18px;">
                                 <strong><?php echo htmlspecialchars($ex_info['title']); ?> (<?php echo htmlspecialchars($ex_info['subject_name']); ?>)</strong>
-                                <span style="color:#dc2626; font-weight:700; font-size:16px; white-space:nowrap; margin-left:10px;">Time Left: <span id="examTimer"><?php echo (int)$ex_info['duration_mins']; ?>:00</span></span>
+                            </div>
+                            <div style="position:fixed; top:72px; right:24px; z-index:9999; background:#fef2f2; border:2px solid #dc2626; color:#dc2626; padding:10px 16px; border-radius:8px; font-weight:700; font-size:16px; box-shadow:0 4px 12px rgba(0,0,0,0.18);">
+                                <i class="fa-regular fa-clock"></i> Time Left: <span id="examTimer"><?php echo (int)$ex_info['duration_mins']; ?>:00</span>
                             </div>
 
                             <form id="studentExamForm" action="?page=online_exam" method="POST">

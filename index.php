@@ -2488,7 +2488,7 @@ $stmt->close();
                         $raw_id  = (int)$sr['raw_sid'];
                         $uname_s = $conn->real_escape_string($sr['username'] ?? '');
 
-                        $st_find = $conn->query("SELECT id FROM students WHERE id = $raw_id OR student_id = '$uname_s' LIMIT 1");
+                        $st_find = $conn->query("SELECT id FROM students WHERE id = $raw_id OR (student_id != '' AND student_id = '$uname_s') LIMIT 1");
                         if (!$st_find || $st_find->num_rows === 0) continue;
                         $real_st_id = (int)$st_find->fetch_assoc()['id'];
 
@@ -2505,9 +2505,8 @@ $stmt->close();
                         if ($sb_find && $sb_find->num_rows > 0 && $ex_find && $ex_find->num_rows > 0) {
                             $r_sub = (int)$sb_find->fetch_assoc()['id'];
                             $r_ex  = (int)$ex_find->fetch_assoc()['id'];
-                            $chk_dup = $conn->query("SELECT id FROM marks WHERE student_id = $real_st_id AND exam_id = $r_ex AND subject_id = $r_sub");
-                            if (!$chk_dup || $chk_dup->num_rows === 0) {
-                                $conn->query("INSERT INTO marks (student_id, exam_id, subject_id, mark_obtained) VALUES ($real_st_id, $r_ex, $r_sub, $score_s)");
+                            if ($real_st_id > 0 && $r_ex > 0 && $r_sub > 0) {
+                                $conn->query("INSERT IGNORE INTO marks (student_id, exam_id, subject_id, mark_obtained) VALUES ($real_st_id, $r_ex, $r_sub, $score_s)");
                             }
                         }
                     }

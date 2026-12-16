@@ -2471,11 +2471,30 @@ $stmt->close();
                         <button type="submit" class="btn-primary-save">Load Students</button>
                     </form>
 
-                    <?php if ($sel_ex > 0 && $sel_sub > 0):
-                        $sub_info = $conn->query("SELECT class_id FROM subjects WHERE id = $sel_sub")->fetch_assoc();
+                                        <?php if ($sel_ex > 0 && $sel_sub > 0):
+                        $sub_info = $conn->query("SELECT class_id, subject_name FROM subjects WHERE id = $sel_sub")->fetch_assoc();
                         $cid = (int)($sub_info['class_id'] ?? 0);
-                        $stu_q = $conn->query("SELECT s.id, s.student_id, s.first_name, s.last_name, m.mark_obtained FROM students s LEFT JOIN marks m ON m.student_id = s.id AND m.exam_id = $sel_ex AND m.subject_id = $sel_sub WHERE s.class_id = $cid ORDER BY s.first_name ASC");
+                        $sub_name_esc = $conn->real_escape_string($sub_info['subject_name'] ?? '');
+
+                        $ex_info_m = $conn->query("SELECT exam_name FROM exams WHERE id = $sel_ex")->fetch_assoc();
+                        $ex_name_esc = $conn->real_escape_string($ex_info_m['exam_name'] ?? '');
+
+                        // Qabxii duraan marks keessa jiru, yoo hin jiraanne ammoo kan online_exam_results keessaa fiduu
+                        $stu_q = $conn->query("SELECT s.id, s.student_id, s.first_name, s.last_name, 
+                            COALESCE(
+                                m.mark_obtained,
+                                (SELECT oer.score FROM online_exam_results oer 
+                                 JOIN online_exams oe ON oer.exam_id = oe.id 
+                                 WHERE oer.student_id = s.id 
+                                   AND (oe.title = '$ex_name_esc' OR oe.subject_name = '$sub_name_esc') 
+                                 ORDER BY oer.id DESC LIMIT 1)
+                            ) AS mark_obtained
+                            FROM students s 
+                            LEFT JOIN marks m ON m.student_id = s.id AND m.exam_id = $sel_ex AND m.subject_id = $sel_sub 
+                            WHERE s.class_id = $cid 
+                            ORDER BY s.first_name ASC");
                     ?>
+
                         <form action="?page=mark_manage&exam_id=<?php echo $sel_ex; ?>&subject_id=<?php echo $sel_sub; ?>" method="POST">
                             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                             <input type="hidden" name="exam_id" value="<?php echo $sel_ex; ?>">

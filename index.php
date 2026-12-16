@@ -947,7 +947,7 @@ if (isset($_POST['update_online_exam'])) {
         $success_msg = "Online exam deleted.";
     }
 
-    if (isset($_POST['submit_online_exam'])) {
+       if (isset($_POST['submit_online_exam'])) {
         require_role(['student']);
         $eid = (int)$_POST['exam_id'];
         $stu_id = (int)($_SESSION['linked_id'] ?? 0);
@@ -971,6 +971,35 @@ if (isset($_POST['update_online_exam'])) {
         $stmt->bind_param("iiii", $eid, $stu_id, $score, $total_pts);
         if ($stmt->execute()) {
             $success_msg = "Exam submitted! Your score: $score / $total_pts";
+
+            // Qabxii Online Exam offumaan gara marks (Qabxii Galchuu) dabarsuu
+            $oe_row = $conn->query("SELECT title, subject_name, class_id FROM online_exams WHERE id = $eid")->fetch_assoc();
+            if ($oe_row) {
+                $sub_n = $conn->real_escape_string($oe_row['subject_name']);
+                $cid_m = (int)$oe_row['class_id'];
+                $tit_m = $conn->real_escape_string($oe_row['title']);
+
+                $sb_q = $conn->query("SELECT id FROM subjects WHERE subject_name = '$sub_n' AND class_id = $cid_m LIMIT 1");
+                if (!$sb_q || $sb_q->num_rows === 0) {
+                    $sb_q = $conn->query("SELECT id FROM subjects WHERE subject_name = '$sub_n' LIMIT 1");
+                }
+                $ex_q = $conn->query("SELECT id FROM exams WHERE exam_name = '$tit_m' LIMIT 1");
+                if (!$ex_q || $ex_q->num_rows === 0) {
+                    $ex_q = $conn->query("SELECT id FROM exams ORDER BY id DESC LIMIT 1");
+                }
+
+                if ($sb_q && $sb_q->num_rows > 0 && $ex_q && $ex_q->num_rows > 0) {
+                    $real_sub_id = (int)$sb_q->fetch_assoc()['id'];
+                    $real_ex_id  = (int)$ex_q->fetch_assoc()['id'];
+
+                    $chk_m = $conn->query("SELECT id FROM marks WHERE student_id = $stu_id AND exam_id = $real_ex_id AND subject_id = $real_sub_id");
+                    if ($chk_m && $chk_m->num_rows > 0) {
+                        $conn->query("UPDATE marks SET mark_obtained = $score WHERE student_id = $stu_id AND exam_id = $real_ex_id AND subject_id = $real_sub_id");
+                    } else {
+                        $conn->query("INSERT INTO marks (student_id, exam_id, subject_id, mark_obtained) VALUES ($stu_id, $real_ex_id, $real_sub_id, $score)");
+                    }
+                }
+            }
         }
         $stmt->close();
     }
@@ -980,17 +1009,21 @@ if (isset($_POST['update_online_exam'])) {
         $exam_id    = (int)$_POST['exam_id'];
         $subject_id = (int)$_POST['subject_id'];
         $marks_arr  = $_POST['marks'] ?? [];
-        $stmt = $conn->prepare("INSERT INTO marks (student_id, exam_id, subject_id, mark_obtained) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE mark_obtained = VALUES(mark_obtained)");
         foreach ($marks_arr as $stu_id => $val) {
-            if ($val === '') continue;
+            if ($val === '' || $val === null) continue;
             $sid_int = (int)$stu_id;
             $m_val   = (float)$val;
-            $stmt->bind_param("iiid", $sid_int, $exam_id, $subject_id, $m_val);
-            $stmt->execute();
+
+            $chk = $conn->query("SELECT id FROM marks WHERE student_id = $sid_int AND exam_id = $exam_id AND subject_id = $subject_id");
+            if ($chk && $chk->num_rows > 0) {
+                $conn->query("UPDATE marks SET mark_obtained = $m_val WHERE student_id = $sid_int AND exam_id = $exam_id AND subject_id = $subject_id");
+            } else {
+                $conn->query("INSERT INTO marks (student_id, exam_id, subject_id, mark_obtained) VALUES ($sid_int, $exam_id, $subject_id, $m_val)");
+            }
         }
-        $stmt->close();
         $success_msg = "Student marks recorded successfully!";
     }
+
 
     if (isset($_POST['promote_students'])) {
         require_role(['admin']);
@@ -2471,22 +2504,19 @@ $stmt->close();
                         <button type="submit" class="btn-primary-save">Load Students</button>
                     </form>
 
-                                        <?php if ($sel_ex > 0 && $sel_sub > 0):
+                                                <?php if ($sel_ex > 0 && $sel_sub > 0):
                         $sub_info = $conn->query("SELECT class_id, subject_name FROM subjects WHERE id = $sel_sub")->fetch_assoc();
                         $cid = (int)($sub_info['class_id'] ?? 0);
                         $sub_name_esc = $conn->real_escape_string($sub_info['subject_name'] ?? '');
 
-                        $ex_info_m = $conn->query("SELECT exam_name FROM exams WHERE id = $sel_ex")->fetch_assoc();
-                        $ex_name_esc = $conn->real_escape_string($ex_info_m['exam_name'] ?? '');
-
-                        // Qabxii duraan marks keessa jiru, yoo hin jiraanne ammoo kan online_exam_results keessaa fiduu
+                        // Qabxii duraan marks keessa jiru, yoo hin jiraanne ammoo kan online_exam_results keessaa gosa barnootaa (subject) sana qofaan fiduu
                         $stu_q = $conn->query("SELECT s.id, s.student_id, s.first_name, s.last_name, 
                             COALESCE(
                                 m.mark_obtained,
                                 (SELECT oer.score FROM online_exam_results oer 
                                  JOIN online_exams oe ON oer.exam_id = oe.id 
                                  WHERE oer.student_id = s.id 
-                                   AND (oe.title = '$ex_name_esc' OR oe.subject_name = '$sub_name_esc') 
+                                   AND oe.subject_name = '$sub_name_esc' 
                                  ORDER BY oer.id DESC LIMIT 1)
                             ) AS mark_obtained
                             FROM students s 
@@ -2519,6 +2549,7 @@ $stmt->close();
                         </form>
                     <?php endif; ?>
                 </div>
+
 
             <!-- ==================== RESULT ==================== -->
            <?php elseif ($page == 'result'):

@@ -947,13 +947,14 @@ if (isset($_POST['update_online_exam'])) {
         $success_msg = "Online exam deleted.";
     }
 
-       if (isset($_POST['submit_online_exam'])) {
+          if (isset($_POST['submit_online_exam'])) {
         require_role(['student']);
         $eid = (int)$_POST['exam_id'];
         $stu_id = (int)($_SESSION['linked_id'] ?? 0);
         if ($stu_id <= 0) {
-            $u_row = $conn->query("SELECT id FROM students WHERE student_id = '" . $conn->real_escape_string($_SESSION['username']) . "'")->fetch_assoc();
-            $stu_id = (int)($u_row['id'] ?? $_SESSION['user_id']);
+            $uname_esc = $conn->real_escape_string(trim($_SESSION['username'] ?? ''));
+            $u_row = $conn->query("SELECT id FROM students WHERE student_id = '$uname_esc' LIMIT 1")->fetch_assoc();
+            $stu_id = (int)($u_row['id'] ?? 0);
         }
         $ans = $_POST['ans'] ?? [];
         $q_res = $conn->query("SELECT id, correct_option, points FROM online_questions WHERE exam_id = $eid");
@@ -989,20 +990,21 @@ if (isset($_POST['update_online_exam'])) {
                 }
 
                 if ($sb_q && $sb_q->num_rows > 0 && $ex_q && $ex_q->num_rows > 0) {
-    $real_sub_id = (int)$sb_q->fetch_assoc()['id'];
-    $real_ex_id  = (int)$ex_q->fetch_assoc()['id'];
+                    $real_sub_id = (int)$sb_q->fetch_assoc()['id'];
+                    $real_ex_id  = (int)$ex_q->fetch_assoc()['id'];
 
-    if ($stu_id > 0 && $real_ex_id > 0 && $real_sub_id > 0) {
-        $chk_m = $conn->query("SELECT id FROM marks WHERE (barataa_id = $stu_id OR student_id = $stu_id) AND (qormaataa_id = $real_ex_id OR exam_id = $real_ex_id) AND subject_id = $real_sub_id LIMIT 1");
-        if ($chk_m && $chk_m->num_rows > 0) {
-            $row_id = (int)$chk_m->fetch_assoc()['id'];
-            $conn->query("UPDATE marks SET qabxii = $score, mark_obtained = $score, qormaataa_id = $real_ex_id, barataa_id = $stu_id, exam_id = $real_ex_id, student_id = $stu_id WHERE id = $row_id");
-        } else {
-            $conn->query("INSERT INTO marks (qormaataa_id, barataa_id, subject_id, qabxii, student_id, exam_id, mark_obtained) VALUES ($real_ex_id, $stu_id, $real_sub_id, $score, $stu_id, $real_ex_id, $score)");
+                    if ($stu_id > 0 && $real_ex_id > 0 && $real_sub_id > 0) {
+                        $chk_m = $conn->query("SELECT id FROM marks WHERE (barataa_id = $stu_id OR student_id = $stu_id) AND (qormaataa_id = $real_ex_id OR exam_id = $real_ex_id) AND subject_id = $real_sub_id LIMIT 1");
+                        if ($chk_m && $chk_m->num_rows > 0) {
+                            $row_id = (int)$chk_m->fetch_assoc()['id'];
+                            $conn->query("UPDATE marks SET qabxii = $score, mark_obtained = $score, qormaataa_id = $real_ex_id, barataa_id = $stu_id, exam_id = $real_ex_id, student_id = $stu_id WHERE id = $row_id");
+                        } else {
+                            $conn->query("INSERT INTO marks (qormaataa_id, barataa_id, subject_id, qabxii, student_id, exam_id, mark_obtained) VALUES ($real_ex_id, $stu_id, $real_sub_id, $score, $stu_id, $real_ex_id, $score)");
+                        }
+                    }
+                }
+            }
         }
-    }
-}
-
         $stmt->close();
     }
 

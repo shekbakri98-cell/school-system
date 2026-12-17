@@ -2294,18 +2294,26 @@ $stmt->close();
 </div>
 <?php endif; endif; ?>
 
-                   <?php if (isset($_GET['view_results'])):
-    $v_eid = (int)$_GET['view_results'];
+              <?php if (isset($_GET['view_results'])):
+    $v_eid  = (int)$_GET['view_results'];
     $v_ex_q = $conn->query("SELECT title, subject_name FROM online_exams WHERE id = $v_eid LIMIT 1");
     $v_ex   = $v_ex_q ? $v_ex_q->fetch_assoc() : null;
 
-    $v_res = $conn->query("SELECT r.*, s.student_id AS stu_code, s.first_name, s.last_name, u.username 
-        FROM online_exam_results r 
-        LEFT JOIN students s ON r.student_id = s.id 
-        LEFT JOIN users u ON u.linked_id = s.id AND u.role = 'student'
-        WHERE r.exam_id = $v_eid 
+    $v_res = $conn->query("SELECT r.*,
+            COALESCE(s.student_id, s2.student_id, u.username, r.student_id) AS stu_code,
+            COALESCE(
+                NULLIF(TRIM(CONCAT(COALESCE(s.first_name, ''), ' ', COALESCE(s.last_name, ''))), ''),
+                NULLIF(TRIM(CONCAT(COALESCE(s2.first_name, ''), ' ', COALESCE(s2.last_name, ''))), ''),
+                NULLIF(TRIM(u.full_name), ''),
+                u.username,
+                'Student'
+            ) AS full_student_name
+        FROM online_exam_results r
+        LEFT JOIN students s ON r.student_id = s.id
+        LEFT JOIN users u ON r.student_id = u.id
+        LEFT JOIN students s2 ON (u.linked_id = s2.id OR (u.username != '' AND u.username = s2.student_id))
+        WHERE r.exam_id = $v_eid
         ORDER BY r.id DESC");
-
 ?>
     <div style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:8px; padding:16px; margin-bottom:20px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
@@ -2316,14 +2324,15 @@ $stmt->close();
             <thead><tr><th>Student ID</th><th>Maqaa Barataa</th><th>Qabxii (Score)</th></tr></thead>
             <tbody>
                 <?php if ($v_res && $v_res->num_rows > 0): while($vr = $v_res->fetch_assoc()): ?>
-                    <tr>
-                        <td><?php echo htmlspecialchars($vr['stu_code'] ?? $vr['username'] ?? $vr['student_id']); ?></td>
-                        <td><strong><?php echo htmlspecialchars(trim(($vr['first_name'] ?? '') . ' ' . ($vr['last_name'] ?? '')) ?: 'Student'); ?></strong></td>
-                        <td><strong><?php echo (int)$vr['score'] . ' / ' . (int)$vr['total_points']; ?></strong></td>
-                    </tr>
-                <?php endwhile; else: ?>
-                    <tr><td colspan="3" style="text-align:center;">Ammallee barataan qormaata kana xumure hin jiru.</td></tr>
-                <?php endif; ?>
+    <tr>
+        <td><?php echo htmlspecialchars($vr['stu_code'] ?? $vr['student_id']); ?></td>
+        <td><strong><?php echo htmlspecialchars($vr['full_student_name'] ?: 'Student'); ?></strong></td>
+        <td><strong><?php echo (int)$vr['score'] . ' / ' . (int)$vr['total_points']; ?></strong></td>
+    </tr>
+<?php endwhile; else: ?>
+    <tr><td colspan="3" style="text-align:center;">Ammallee barataan qormaata kana xumure hin jiru.</td></tr>
+<?php endif; ?>
+
             </tbody>
         </table>
     </div>
